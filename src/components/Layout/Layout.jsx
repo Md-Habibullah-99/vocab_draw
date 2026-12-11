@@ -70,7 +70,7 @@ export default function Layout({
   return (
     <div className="paper-texture min-h-screen md:h-screen md:overflow-hidden flex flex-col font-body">
       {/* Top bar */}
-      <header className="sticky top-0 z-20 md:static flex items-center justify-between gap-3 px-4 sm:px-5 h-14 border-b border-rule bg-paper/95 backdrop-blur supports-[backdrop-filter]:bg-paper/85">
+      <header className="sticky top-0 z-20 md:static flex items-center justify-between gap-3 px-4 sm:px-5 h-14 box-content pt-safe border-b border-rule bg-paper/95 backdrop-blur supports-[backdrop-filter]:bg-paper/85">
         {/* basename="/vocab_draw" on the router means "/" here always
             resolves to "/vocab_draw" in the actual URL bar. */}
         <Link to="/" className="flex items-center gap-2 min-w-0">
@@ -120,7 +120,7 @@ export default function Layout({
           the learner had set up in the ImportPanel form, forcing them to
           redo it. */}
       <div
-        className={`flex flex-1 min-h-0 flex-col pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0 ${
+        className={`flex flex-1 min-h-0 flex-col pb-[calc(4rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] md:pb-0 ${
           showDuplicateReview ? "hidden" : ""
         }`}
       >

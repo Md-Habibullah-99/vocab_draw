@@ -13,6 +13,31 @@ npm run dev      # local dev server
 npm run build    # production build -> dist/
 ```
 
+## Android app (APK)
+
+The `android/` folder is a Capacitor project that wraps the same web app.
+The Android build is served from `/` instead of `/vocab_draw/`, so it
+has its own build mode (see `vite.config.js`):
+
+```bash
+npm run build:android            # vite build --mode android + cap sync
+cd android && ./gradlew assembleRelease
+# -> android/app/build/outputs/apk/release/app-release.apk
+```
+
+Requirements: JDK 21 and the Android SDK (platform 36). Release builds are
+signed when `android/keystore.properties` exists (`storeFile`,
+`storePassword`, `keyAlias`, `keyPassword`); that file and the `.jks`
+key are git-ignored and must never be committed. Always sign updates
+with the same key, or Android refuses to update the installed app.
+
+App icon and splash are generated from `assets/` with
+`npx @capacitor/assets generate --android`.
+
+The app's saved words live inside the app, separate from the website's
+browser storage. To move words between them, use Settings → Export, then
+Settings → Restore from backup on the other side.
+
 ## Features
 
 - **Three ways to set the input format**:

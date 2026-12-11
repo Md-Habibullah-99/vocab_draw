@@ -140,7 +140,7 @@ export default function SettingsPanel({
         role="dialog"
         aria-label="Settings"
         aria-hidden={!isOpen}
-        className={`fixed top-0 right-0 h-full w-full max-w-sm bg-paper border-l border-rule z-50 shadow-xl transition-[transform,visibility] duration-300 overflow-y-auto ${
+        className={`pt-safe fixed top-0 right-0 h-full w-full max-w-sm bg-paper border-l border-rule z-50 shadow-xl transition-[transform,visibility] duration-300 overflow-y-auto ${
           isOpen ? "translate-x-0 visible" : "translate-x-full invisible"
         }`}
       >

@@ -1,14 +1,16 @@
 /**
  * index.css
  * ---------
- * Global styles + font loading for the "vocabulary drawer" theme.
+ * Global styles for the "vocabulary drawer" theme.
  * Tailwind's base/components/utilities layers do the heavy lifting;
  * this file only adds what Tailwind utility classes can't express
  * cleanly (font loading, the 3D flip perspective, focus rings, the
  * faint paper-grain texture).
  */
 
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap");
+/* Fonts are bundled (see main.jsx, @fontsource packages) instead of
+   loaded from Google Fonts, so the app looks right offline and in the
+   Android build. */
 
 @tailwind base;
 @tailwind components;
@@ -108,8 +110,12 @@ body {
 }
 .toast-in { animation: toast-in 0.2s ease-out; }
 
-/* Room for the iPhone home indicator under the mobile tab bar. */
-.pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+/* Room for the phone's status bar / gesture bar on edge-to-edge screens.
+   Capacitor's Android app provides --safe-area-inset-* variables (older
+   WebViews don't support env() there); browsers use env(). Both are 0
+   on desktop. */
+.pt-safe { padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); }
+.pb-safe { padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); }
 
 /* Respect reduced-motion preferences: replace the 3D flip with an
    instant state change, no spin. */
