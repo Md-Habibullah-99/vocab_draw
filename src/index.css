@@ -88,11 +88,40 @@ body {
   }
 }
 
+/* Card change: the new card slides in from the side we moved toward,
+   so Next/Previous (and swipes) feel like paging through a drawer. */
+@keyframes card-enter-next {
+  from { opacity: 0; transform: translateX(28px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes card-enter-prev {
+  from { opacity: 0; transform: translateX(-28px); }
+  to   { opacity: 1; transform: none; }
+}
+.card-enter-next { animation: card-enter-next 0.22s ease-out; }
+.card-enter-prev { animation: card-enter-prev 0.22s ease-out; }
+
+/* Small toast that rises from the bottom (e.g. "Deck complete"). */
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+.toast-in { animation: toast-in 0.2s ease-out; }
+
+/* Room for the iPhone home indicator under the mobile tab bar. */
+.pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
 /* Respect reduced-motion preferences: replace the 3D flip with an
    instant state change, no spin. */
 @media (prefers-reduced-motion: reduce) {
   .flip-card {
     transition: none;
+  }
+
+  .card-enter-next,
+  .card-enter-prev,
+  .toast-in {
+    animation: none;
   }
 
   .flip-face {

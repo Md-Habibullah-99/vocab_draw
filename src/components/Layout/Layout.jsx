@@ -15,8 +15,14 @@
  * what that route's page component needs internally.
  *
  * Props:
- *  - isSidebarOpen / onOpenSidebar: mobile sidebar toggle (hamburger
- *    button only rendered while on the home route)
+ *  - hasCards: whether there's anything to study yet (the Study tab is
+ *    disabled until there is)
+ *
+ * Navigation: Study / Add words / Manage are always shown in the same
+ * place with the current page highlighted, so the nav never shifts
+ * around. On desktop they sit in the top bar; on phones they move to a
+ * bottom tab bar within thumb reach, and the top bar keeps just the
+ * title and Settings.
  *  - isSettingsOpen / onOpenSettings / onCloseSettings
  *  - settings, onUpdateSetting, onResetData, cards, categories, tags,
  *    history, onClearHistory, onUpdateCard, onRestoreBackup: forwarded
@@ -26,15 +32,20 @@
  */
 
 import React from "react";
-import { Outlet, Link, useNavigate, useLocation } from "react-router-dom";
-import { Menu, Settings as SettingsIcon, Plus, FolderCog } from "lucide-react";
+import { Outlet, Link, NavLink } from "react-router-dom";
+import { Settings as SettingsIcon, Plus, FolderCog, Layers, Library } from "lucide-react";
 
 import SettingsPanel from "../SettingsPanel";
 import DuplicateReviewPanel from "../DuplicateReviewPanel";
 
+const NAV_ITEMS = [
+  { to: "/", label: "Study", Icon: Layers, end: true, needsCards: true },
+  { to: "/add-words", label: "Add words", Icon: Plus },
+  { to: "/manage", label: "Manage", Icon: FolderCog },
+];
+
 export default function Layout({
-  isSidebarOpen,
-  onOpenSidebar,
+  hasCards,
   isSettingsOpen,
   onOpenSettings,
   onCloseSettings,
@@ -53,61 +64,49 @@ export default function Layout({
   onConfirmDuplicateReview,
   onCancelDuplicateReview,
 }) {
-  const navigate = useNavigate();
-  const location = useLocation();
-
-  const isAddWordsRoute = location.pathname === "/add-words";
-  const isManageRoute = location.pathname === "/manage";
-  const isHomeRoute = location.pathname === "/";
+  const showNav = !showDuplicateReview;
+  const items = NAV_ITEMS.filter((item) => !item.needsCards || hasCards);
 
   return (
     <div className="paper-texture min-h-screen md:h-screen md:overflow-hidden flex flex-col font-body">
       {/* Top bar */}
-      <header className="flex items-center justify-between px-5 py-3 border-b border-rule bg-paper">
-        <div className="flex items-center gap-2">
-          {isHomeRoute && !showDuplicateReview && (
-            <button
-              type="button"
-              onClick={onOpenSidebar}
-              aria-label="Open sidebar"
-              className="md:hidden p-2 -ml-1 rounded-sm border border-rule text-ink/70 hover:border-ink/40 transition-colors"
-            >
-              <Menu size={16} />
-            </button>
-          )}
-          {/* basename="/vocab_draw" on the router means "/" here always
-              resolves to "/vocab_draw" in the actual URL bar. */}
-          <Link to="/">
-            <span className="font-display font-semibold text-lg text-ink">
-              Vocabulary Drawer
-            </span>
-          </Link>
-        </div>
-        <div className="flex items-center gap-2">
-          {!isAddWordsRoute && !showDuplicateReview && (
-            <button
-              type="button"
-              onClick={() => navigate("/add-words")}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-rule text-ink/70 text-sm hover:border-ink/40 transition-colors"
-            >
-              <Plus size={15} />
-              Add words
-            </button>
-          )}
-          {!isManageRoute && !showDuplicateReview && (
-            <button
-              type="button"
-              onClick={() => navigate("/manage")}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-rule text-ink/70 text-sm hover:border-ink/40 transition-colors"
-            >
-              <FolderCog size={15} />
-              Manage
-            </button>
+      <header className="sticky top-0 z-20 md:static flex items-center justify-between gap-3 px-4 sm:px-5 h-14 border-b border-rule bg-paper/95 backdrop-blur supports-[backdrop-filter]:bg-paper/85">
+        {/* basename="/vocab_draw" on the router means "/" here always
+            resolves to "/vocab_draw" in the actual URL bar. */}
+        <Link to="/" className="flex items-center gap-2 min-w-0">
+          <Library size={18} className="text-accent flex-shrink-0" strokeWidth={2.2} />
+          <span className="font-display font-semibold text-lg text-ink truncate">
+            Vocabulary Drawer
+          </span>
+        </Link>
+
+        <div className="flex items-center gap-1.5">
+          {showNav && (
+            <nav aria-label="Main" className="hidden md:flex items-center gap-1 mr-1">
+              {items.map(({ to, label, Icon, end }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  className={({ isActive }) =>
+                    `flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm transition-colors ${
+                      isActive
+                        ? "bg-ink text-paper"
+                        : "text-ink/70 hover:bg-ink/[0.05] hover:text-ink"
+                    }`
+                  }
+                >
+                  <Icon size={15} />
+                  {label}
+                </NavLink>
+              ))}
+            </nav>
           )}
           <button
             type="button"
             onClick={onOpenSettings}
             aria-label="Open settings"
+            title="Settings"
             className="p-2 rounded-sm border border-rule text-ink/70 hover:border-ink/40 transition-colors"
           >
             <SettingsIcon size={16} />
@@ -120,7 +119,11 @@ export default function Layout({
           otherwise cancelling the review would wipe whatever text/format
           the learner had set up in the ImportPanel form, forcing them to
           redo it. */}
-      <div className={`flex flex-1 min-h-0 flex-col ${showDuplicateReview ? "hidden" : ""}`}>
+      <div
+        className={`flex flex-1 min-h-0 flex-col pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0 ${
+          showDuplicateReview ? "hidden" : ""
+        }`}
+      >
         <Outlet />
       </div>
 
@@ -133,6 +136,42 @@ export default function Layout({
             onCancel={onCancelDuplicateReview}
           />
         </main>
+      )}
+
+      {/* Mobile bottom tab bar */}
+      {showNav && (
+        <nav
+          aria-label="Main"
+          className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-paper/95 backdrop-blur border-t border-rule pb-safe"
+        >
+          <div className="flex">
+            {items.map(({ to, label, Icon, end }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                className={({ isActive }) =>
+                  `flex-1 flex flex-col items-center justify-center gap-0.5 h-16 text-[11px] transition-colors ${
+                    isActive ? "text-accent" : "text-ink/55"
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <span
+                      className={`flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
+                        isActive ? "bg-accent/10" : ""
+                      }`}
+                    >
+                      <Icon size={18} strokeWidth={isActive ? 2.4 : 2} />
+                    </span>
+                    {label}
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </div>
+        </nav>
       )}
 
       <SettingsPanel

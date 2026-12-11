@@ -19,12 +19,14 @@ const KEYS = {
   TAGS: "flashcards.tags.v1",
   FORMAT_PROFILES: "flashcards.formatProfiles.v1",
   HISTORY: "flashcards.history.v1",
+  POSITION: "flashcards.position.v1",
 };
 
 /** Default settings used the very first time the app loads. */
 export const DEFAULT_SETTINGS = {
   resetMeaningOnNavigation: true,
-  audioEnabled: false, // placeholder flag for future text-to-speech
+  audioEnabled: false, // shows a "speak" button on the card (Web Speech API, see utils/speech.js)
+  speechLang: "", // BCP-47 voice language for pronunciation; "" = browser default
   shuffleMode: false,
   reverseFlashcardMode: false, // when true, Flashcard shows meaning on front, word+example on back
 };
@@ -68,7 +70,9 @@ export function saveCards(cards) {
 }
 
 export function loadSettings() {
-  return safeParse(localStorage.getItem(KEYS.SETTINGS), DEFAULT_SETTINGS);
+  // Merge over the defaults so settings added in later versions get a
+  // sensible value for people who saved their settings before they existed.
+  return { ...DEFAULT_SETTINGS, ...safeParse(localStorage.getItem(KEYS.SETTINGS), {}) };
 }
 
 export function saveSettings(settings) {
@@ -122,7 +126,26 @@ export function saveHistory(history) {
   }
 }
 
+/**
+ * Where the learner was studying: { deck, tag, card } (category name,
+ * tag id, card id). Saved on every card change so a refresh or a
+ * reopened browser lands back on the same card. The same three values
+ * are mirrored into the URL (?deck=…&tag=…&card=…); see App.jsx.
+ */
+export function loadPosition() {
+  return safeParse(localStorage.getItem(KEYS.POSITION), null);
+}
+
+export function savePosition(position) {
+  try {
+    localStorage.setItem(KEYS.POSITION, JSON.stringify(position));
+  } catch (err) {
+    console.error("Failed to save study position to localStorage.", err);
+  }
+}
+
 export function clearAllData() {
+  localStorage.removeItem(KEYS.POSITION);
   localStorage.removeItem(KEYS.CARDS);
   localStorage.removeItem(KEYS.SETTINGS);
   localStorage.removeItem(KEYS.TAGS);

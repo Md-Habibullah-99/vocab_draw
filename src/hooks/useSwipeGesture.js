@@ -43,7 +43,7 @@ const SWIPE_THRESHOLD_PX = 50; // minimum horizontal travel to count as an inten
 const INTENT_THRESHOLD_PX = 10; // how far the finger must move before we classify the gesture
 const MAX_VERTICAL_DRIFT_PX = 75; // how much vertical drift a "horizontal" swipe tolerates
 
-export function useSwipeGesture({ onSwipeLeft, onSwipeRight, enabled = true }) {
+export function useSwipeGesture({ onSwipeLeft, onSwipeRight, onDrag, enabled = true }) {
   const nodeRef = useRef(null);
   // Refs (not state) for touch bookkeeping — this data changes many
   // times per gesture and should never trigger a re-render.
@@ -76,8 +76,10 @@ export function useSwipeGesture({ onSwipeLeft, onSwipeRight, enabled = true }) {
       // Only swallow the scroll once a horizontal swipe is clearly
       // underway — a vertical scroll (or an as-yet-undecided gesture)
       // is left completely alone.
-      if (intentRef.current === "horizontal" && e.cancelable) {
-        e.preventDefault();
+      if (intentRef.current === "horizontal") {
+        if (e.cancelable) e.preventDefault();
+        // Live feedback: let the caller move the card with the finger.
+        onDrag?.(dx);
       }
     };
 
@@ -96,11 +98,13 @@ export function useSwipeGesture({ onSwipeLeft, onSwipeRight, enabled = true }) {
         else onSwipeRight?.();
       }
 
+      if (intentRef.current === "horizontal") onDrag?.(0);
       originRef.current = null;
       intentRef.current = null;
     };
 
     const handleTouchCancel = () => {
+      if (intentRef.current === "horizontal") onDrag?.(0);
       originRef.current = null;
       intentRef.current = null;
     };
@@ -118,7 +122,7 @@ export function useSwipeGesture({ onSwipeLeft, onSwipeRight, enabled = true }) {
       node.removeEventListener("touchend", handleTouchEnd);
       node.removeEventListener("touchcancel", handleTouchCancel);
     };
-  }, [enabled, onSwipeLeft, onSwipeRight]);
+  }, [enabled, onSwipeLeft, onSwipeRight, onDrag]);
 
   return nodeRef;
 }

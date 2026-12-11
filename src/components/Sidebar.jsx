@@ -33,11 +33,9 @@
  *  - onDeleteTag: (tagId) => void
  */
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
-  ChevronDown,
   ChevronRight,
-  Library,
   MoreVertical,
   Plus,
   Pencil,
@@ -63,9 +61,12 @@ export default function Sidebar({
   isMobileOpen,
   onRequestClose,
 }) {
-  // Tracks which category drawers are expanded. "All Words" starts open
-  // since it's almost always the first thing a learner browses.
-  const [expanded, setExpanded] = useState({ [ALL_WORDS_CATEGORY]: true });
+  // Accordion: only ONE category is expanded at a time. Opening another
+  // one closes the previous (both animate, see the grid wrapper below).
+  // Starts on the deck being studied, so a restored position shows its tags.
+  const [expandedCategory, setExpandedCategory] = useState(
+    () => activeCategory || ALL_WORDS_CATEGORY
+  );
   const [categoryMenuOpenFor, setCategoryMenuOpenFor] = useState(null);
   const [mergeTargetFor, setMergeTargetFor] = useState(null); // category currently being merged/renamed
   const [mergeInputValue, setMergeInputValue] = useState("");
@@ -93,8 +94,32 @@ export default function Sidebar({
     cancelDropMerge,
   } = useCategoryMergeDrag(onMergeCategory);
 
+  // Close the ⋮ menu when clicking anywhere outside it.
+  useEffect(() => {
+    if (!categoryMenuOpenFor) return undefined;
+    const close = (event) => {
+      if (!event.target.closest?.("[data-category-menu]")) setCategoryMenuOpenFor(null);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [categoryMenuOpenFor]);
+
+  const handleDeleteTag = (tag) => {
+    const ok = window.confirm(
+      `Delete the tag "${tag.label}"? It will be removed from every card. The cards themselves are kept.`
+    );
+    if (ok) onDeleteTag(tag.id);
+  };
+
+  // Clicking a category's name opens its "All" deck right away (and
+  // expands it so its tags are visible) — one tap to start studying it.
+  const openCategory = (category) => {
+    setExpandedCategory(category);
+    handleSelect(category, "all");
+  };
+
   const toggleExpanded = (category) => {
-    setExpanded((prev) => ({ ...prev, [category]: !prev[category] }));
+    setExpandedCategory((prev) => (prev === category ? null : category));
   };
 
   const startMerge = (category) => {
@@ -147,13 +172,10 @@ export default function Sidebar({
         isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
       }`}
     >
-      <div className="px-4 py-4 flex items-center justify-between gap-2 border-b border-rule">
-        <div className="flex items-center gap-2 min-w-0">
-          <Library size={18} className="text-accent" strokeWidth={2.2} />
-          <span className="font-display font-semibold text-ink text-lg truncate">
-            Word Drawer
-          </span>
-        </div>
+      <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-rule md:border-b-0 md:pb-0 md:pt-4">
+        <span className="font-mono text-[11px] uppercase tracking-widest text-ink/45">
+          Decks
+        </span>
         <button
           type="button"
           onClick={onRequestClose}
@@ -166,7 +188,7 @@ export default function Sidebar({
 
       <ul className="py-2">
         {categories.map((category) => {
-          const isOpen = !!expanded[category];
+          const isOpen = expandedCategory === category;
           const isCategoryActive = activeCategory === category;
           const counts = getCounts(category);
           const isMergingThis = mergeTargetFor === category;
@@ -196,23 +218,28 @@ export default function Sidebar({
                 <button
                   type="button"
                   onClick={() => toggleExpanded(category)}
-                  className={`flex-1 flex items-center justify-between gap-2 px-2 py-2 rounded-sm text-left font-body text-sm transition-colors min-w-0 ${
-                    isCategoryActive ? "text-accent" : "text-ink/85"
+                  aria-label={`${isOpen ? "Collapse" : "Expand"} ${category}`}
+                  aria-expanded={isOpen}
+                  className="p-1.5 -mr-1 rounded-sm text-ink/45 hover:text-ink/75 hover:bg-ink/[0.04] flex-shrink-0"
+                >
+                  <ChevronRight
+                    size={14}
+                    className={`transition-transform duration-300 ease-out ${isOpen ? "rotate-90" : ""}`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openCategory(category)}
+                  className={`flex-1 flex items-center justify-between gap-2 px-1.5 py-2 rounded-sm text-left font-body text-sm transition-colors min-w-0 ${
+                    isCategoryActive ? "text-accent font-medium" : "text-ink/85"
                   } hover:bg-ink/[0.04] ${isDraggable ? "cursor-grab active:cursor-grabbing" : ""}`}
                 >
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    {isOpen ? (
-                      <ChevronDown size={14} className="flex-shrink-0 opacity-60" />
-                    ) : (
-                      <ChevronRight size={14} className="flex-shrink-0 opacity-60" />
-                    )}
-                    <span
-                      className={`truncate ${
-                        category === ALL_WORDS_CATEGORY ? "font-semibold" : ""
-                      }`}
-                    >
-                      {category}
-                    </span>
+                  <span
+                    className={`truncate ${
+                      category === ALL_WORDS_CATEGORY ? "font-semibold" : ""
+                    }`}
+                  >
+                    {category}
                   </span>
                   <span className="font-mono text-xs text-ink/40 flex-shrink-0">
                     {counts.all}
@@ -220,7 +247,7 @@ export default function Sidebar({
                 </button>
 
                 {canManageCategory && (
-                  <div className="relative flex-shrink-0">
+                  <div className="relative flex-shrink-0" data-category-menu>
                     <button
                       type="button"
                       onClick={() =>
@@ -281,7 +308,17 @@ export default function Sidebar({
                 </div>
               )}
 
-              {isOpen && (
+              {/* Animated open/close: a grid row going 0fr <-> 1fr animates
+                  to the list's real height, whatever it is. Closed lists
+                  stay mounted but `inert`, so Tab skips their buttons. */}
+              <div
+                className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                  isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                }`}
+                inert={isOpen ? undefined : ""}
+                aria-hidden={!isOpen}
+              >
+                <div className="overflow-hidden min-h-0">
                 <ul className="ml-5 mb-1 border-l border-rule pl-2">
                   <li>
                     <button
@@ -368,18 +405,18 @@ export default function Sidebar({
                           type="button"
                           onClick={() => startRenameTag(tag)}
                           aria-label={`Rename ${tag.label}`}
-                          className="opacity-0 group-hover:opacity-100 p-1 text-ink/30 hover:text-ink/60 flex-shrink-0"
+                          className="md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 p-1.5 text-ink/30 hover:text-ink/60 flex-shrink-0"
                         >
-                          <Pencil size={11} />
+                          <Pencil size={12} />
                         </button>
                         {!tag.builtIn && (
                           <button
                             type="button"
-                            onClick={() => onDeleteTag(tag.id)}
+                            onClick={() => handleDeleteTag(tag)}
                             aria-label={`Delete ${tag.label}`}
-                            className="opacity-0 group-hover:opacity-100 p-1 text-ink/30 hover:text-accent flex-shrink-0"
+                            className="md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 p-1.5 text-ink/30 hover:text-accent flex-shrink-0"
                           >
-                            <Trash2 size={11} />
+                            <Trash2 size={12} />
                           </button>
                         )}
                       </li>
@@ -422,7 +459,8 @@ export default function Sidebar({
                     </li>
                   )}
                 </ul>
-              )}
+                </div>
+              </div>
             </li>
           );
         })}

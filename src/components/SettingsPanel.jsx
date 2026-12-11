@@ -33,7 +33,7 @@
  *  - onUpdateCard: (cardId, updates) => void — edits a single card's word/meaning/example fields (see WordManager.jsx)
  */
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   X,
   Volume2,
@@ -57,6 +57,20 @@ import {
 } from "../utils/exportWords";
 import { parseBackupFile } from "../utils/backupImport";
 import { ALL_WORDS_CATEGORY } from "../utils/categoryTree";
+import { isSpeechSupported, getVoiceLanguages, speak } from "../utils/speech";
+
+/** Installed text-to-speech voice languages; Chrome loads them asynchronously. */
+function useVoiceLanguages(active) {
+  const [languages, setLanguages] = useState(() => getVoiceLanguages());
+  useEffect(() => {
+    if (!active || !isSpeechSupported()) return undefined;
+    const update = () => setLanguages(getVoiceLanguages());
+    update();
+    window.speechSynthesis.addEventListener("voiceschanged", update);
+    return () => window.speechSynthesis.removeEventListener("voiceschanged", update);
+  }, [active]);
+  return languages;
+}
 
 export default function SettingsPanel({
   isOpen,
@@ -77,6 +91,8 @@ export default function SettingsPanel({
   const [showWordManager, setShowWordManager] = useState(false);
   const [restoreError, setRestoreError] = useState(null);
   const restoreFileInputRef = useRef(null);
+  const speechSupported = isSpeechSupported();
+  const voiceLanguages = useVoiceLanguages(isOpen && settings.audioEnabled);
 
   // Real category names only (exclude the "All Words" pseudo-category,
   // since that's already covered by the ALL scope option).
@@ -124,8 +140,8 @@ export default function SettingsPanel({
         role="dialog"
         aria-label="Settings"
         aria-hidden={!isOpen}
-        className={`fixed top-0 right-0 h-full w-full max-w-sm bg-paper border-l border-rule z-50 shadow-xl transition-transform duration-300 overflow-y-auto ${
-          isOpen ? "translate-x-0" : "translate-x-full"
+        className={`fixed top-0 right-0 h-full w-full max-w-sm bg-paper border-l border-rule z-50 shadow-xl transition-[transform,visibility] duration-300 overflow-y-auto ${
+          isOpen ? "translate-x-0 visible" : "translate-x-full invisible"
         }`}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-rule sticky top-0 bg-paper z-10">
@@ -151,13 +167,43 @@ export default function SettingsPanel({
               onChange={(value) => onUpdateSetting("resetMeaningOnNavigation", value)}
             />
 
-            <ToggleRow
-              Icon={Volume2}
-              title="Audio pronunciation"
-              description="Placeholder for text-to-speech playback — coming soon."
-              checked={settings.audioEnabled}
-              onChange={(value) => onUpdateSetting("audioEnabled", value)}
-            />
+            <div>
+              <ToggleRow
+                Icon={Volume2}
+                title="Audio pronunciation"
+                description={
+                  speechSupported
+                    ? "Adds a Listen button to each card (or press P) that reads the word aloud using your device's voices."
+                    : "Your browser doesn't support text-to-speech."
+                }
+                checked={speechSupported && settings.audioEnabled}
+                onChange={(value) => speechSupported && onUpdateSetting("audioEnabled", value)}
+              />
+              {speechSupported && settings.audioEnabled && (
+                <div className="ml-7 mt-3 flex items-center gap-2">
+                  <select
+                    value={settings.speechLang || ""}
+                    onChange={(e) => onUpdateSetting("speechLang", e.target.value)}
+                    aria-label="Voice language"
+                    className="flex-1 min-w-0 bg-paper border border-rule rounded-sm px-2.5 py-1.5 text-sm text-ink focus:outline-none focus:border-accent"
+                  >
+                    <option value="">Voice: device default</option>
+                    {voiceLanguages.map((v) => (
+                      <option key={v.lang} value={v.lang}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => speak(cards[0]?.word || "Hello", settings.speechLang)}
+                    className="flex-shrink-0 px-2.5 py-1.5 rounded-sm border border-rule text-sm text-ink/75 hover:border-ink/40"
+                  >
+                    Test
+                  </button>
+                </div>
+              )}
+            </div>
 
             <ToggleRow
               Icon={Shuffle}

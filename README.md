@@ -8,7 +8,7 @@ with the included Python script), and all progress is saved to
 ## Setup
 
 ```bash
-npm install
+npm install      # plain install works (no --legacy-peer-deps needed)
 npm run dev      # local dev server
 npm run build    # production build -> dist/
 ```
@@ -74,8 +74,25 @@ npm run build    # production build -> dist/
   review screen, skipped by default, with a one-click "add anyway" per
   item or in bulk.
 - **Keyboard navigation** — Space or Enter flips the active card,
-  ArrowRight/ArrowLeft move to the next/previous card. Disabled
-  automatically while typing in any text field.
+  ArrowRight/ArrowLeft move to the next/previous card, 1–9 toggle the
+  card's tags, P pronounces the word, Escape closes open drawers.
+  Disabled automatically while typing in any text field.
+- **Study view** — a deck bar names the deck you're in (tap it on
+  mobile to switch decks), Shuffle/Reverse toggles sit right above the
+  card, a progress bar shows how far through the deck you are, the
+  card slides in from the direction you moved (and follows your finger
+  while swiping), and finishing a lap offers to study what's still
+  unread. After flipping, the card's header keeps showing the word, so
+  the word and its meaning are visible together.
+- **Resume where you left off** — the current deck, tag and card are
+  saved on every move and mirrored into the URL
+  (`?deck=First+Category&tag=unread&card=card-0042`). Refreshing or
+  reopening the browser lands on the same card, and a copied link
+  opens that exact card, like a YouTube `&t=55s` link.
+- **Audio pronunciation** — turn it on in Settings and pick a voice
+  language; each card gets a Listen button (Web Speech API, no network).
+- **Mobile navigation** — Study / Add words / Manage live in a bottom
+  tab bar on phones and in the top bar on desktop, always in the same place.
 
 ## Project structure
 

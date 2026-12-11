@@ -34,7 +34,7 @@
  * <Outlet /> rather than as routes themselves.
  */
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 
 import Layout from "./components/Layout/Layout";
@@ -50,7 +50,31 @@ import {
   getActiveDeck,
   getTagCounts,
   ALL_WORDS_CATEGORY,
+  UNREAD_TAG_ID,
 } from "./utils/categoryTree";
+import { isSpeechSupported, speak } from "./utils/speech";
+import { loadPosition, savePosition } from "./utils/storage";
+
+/**
+ * Where to open the study view on load. A link with ?deck=&tag=&card=
+ * wins (like a YouTube "&t=55s" link); otherwise the last saved
+ * position from localStorage. Anything that no longer exists (a
+ * category merged away, a deleted tag) falls back to All Words / All.
+ */
+function readInitialPosition(search, cards, tags) {
+  const params = new URLSearchParams(search);
+  const fromUrl = params.has("deck") || params.has("card")
+    ? { deck: params.get("deck"), tag: params.get("tag"), card: params.get("card") }
+    : null;
+  const saved = fromUrl || loadPosition() || {};
+
+  const categories = getCategoryList(cards);
+  const deck = categories.includes(saved.deck) ? saved.deck : ALL_WORDS_CATEGORY;
+  const validTags = new Set(["all", UNREAD_TAG_ID, ...tags.map((t) => t.id)]);
+  const tag = validTags.has(saved.tag) ? saved.tag : "all";
+  const card = cards.some((c) => c.id === saved.card) ? saved.card : null;
+  return { deck, tag, card };
+}
 
 export default function App() {
   const {
@@ -87,11 +111,13 @@ export default function App() {
   // react-router strips the router's basename (see main.jsx) before
   // handing us `pathname`, so these comparisons stay simple regardless
   // of the "/vocab_draw" prefix actually shown in the browser's URL bar.
-  const isAddWordsRoute = location.pathname === "/add-words";
-  const isManageRoute = location.pathname === "/manage";
 
-  const [activeCategory, setActiveCategory] = useState(ALL_WORDS_CATEGORY);
-  const [activeTag, setActiveTag] = useState("all");
+  // Read once on first render: the URL / saved position to resume from.
+  const [initialPosition] = useState(() =>
+    readInitialPosition(window.location.search, cards, tags)
+  );
+  const [activeCategory, setActiveCategory] = useState(initialPosition.deck);
+  const [activeTag, setActiveTag] = useState(initialPosition.tag);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
@@ -127,10 +153,13 @@ export default function App() {
     currentIndex,
     deckLength,
     isRevealed,
+    direction,
+    lapCount,
     goNext,
     goPrevious,
+    restart,
     toggleReveal,
-  } = useDeckNavigation(activeDeck, deckKey, settings.shuffleMode, settings.resetMeaningOnNavigation);
+  } = useDeckNavigation(activeDeck, deckKey, settings.shuffleMode, settings.resetMeaningOnNavigation, initialPosition.card);
 
   // Log every card that becomes the active one in the deck viewer, so
   // "recently viewed" always reflects what the learner actually looked
@@ -150,6 +179,19 @@ export default function App() {
   const handleToggleTag = (tagId) => {
     if (currentCard) toggleTag(currentCard.id, tagId);
   };
+
+  const handleToggleTagAt = (index) => {
+    const tag = tags[index];
+    if (tag) handleToggleTag(tag.id);
+  };
+
+  const canSpeak = !!settings.audioEnabled && isSpeechSupported();
+  const handleSpeak = useCallback(() => {
+    if (!currentCard) return;
+    // In reverse mode the word is the answer — don't read it out early.
+    if (settings.reverseFlashcardMode && !isRevealed) return;
+    speak(currentCard.word, settings.speechLang);
+  }, [currentCard, settings.reverseFlashcardMode, settings.speechLang, isRevealed]);
 
   const getCounts = (category) => getTagCounts(cards, category, tags);
 
@@ -206,8 +248,45 @@ export default function App() {
     onFlip: toggleReveal,
     onNext: goNext,
     onPrevious: goPrevious,
-    enabled: !isAddWordsRoute && !isManageRoute && !showDuplicateReview && !isSettingsOpen,
+    onToggleTagAt: handleToggleTagAt,
+    onSpeak: canSpeak ? handleSpeak : undefined,
+    enabled:
+      isHomeRoute && hasExistingCards && !showDuplicateReview && !isSettingsOpen && !isSidebarOpen,
   });
+
+  // Remember where the learner is: save it for the next visit and keep
+  // the URL in step (?deck=…&tag=…&card=…), so a refresh, a reopened
+  // tab, or a copied link lands on this exact card.
+  const currentCardId = currentCard ? currentCard.id : null;
+  useEffect(() => {
+    if (!isHomeRoute || !hasExistingCards || showDuplicateReview) return;
+    // The deck's order is still being set up on the first render.
+    if (!currentCardId && activeDeck.length > 0) return;
+
+    savePosition({ deck: activeCategory, tag: activeTag, card: currentCardId });
+
+    const params = new URLSearchParams();
+    params.set("deck", activeCategory);
+    params.set("tag", activeTag);
+    if (currentCardId) params.set("card", currentCardId);
+    const search = `?${params.toString()}`;
+    if (search !== location.search) {
+      navigate({ pathname: "/", search }, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHomeRoute, hasExistingCards, showDuplicateReview, activeCategory, activeTag, currentCardId]);
+
+  // Escape closes whichever drawer is open (settings first, then the
+  // mobile deck list) — the usual "get me out of here" key.
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      if (isSettingsOpen) setIsSettingsOpen(false);
+      else if (isSidebarOpen) setIsSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isSettingsOpen, isSidebarOpen]);
 
   return (
     <Routes>
@@ -215,8 +294,7 @@ export default function App() {
         path="/"
         element={
           <Layout
-            isSidebarOpen={isSidebarOpen}
-            onOpenSidebar={() => setIsSidebarOpen(true)}
+            hasCards={hasExistingCards}
             isSettingsOpen={isSettingsOpen}
             onOpenSettings={() => setIsSettingsOpen(true)}
             onCloseSettings={() => setIsSettingsOpen(false)}
@@ -250,6 +328,7 @@ export default function App() {
             hasExistingCards ? (
               <HomeView
                 isSidebarOpen={isSidebarOpen}
+                onOpenSidebar={() => setIsSidebarOpen(true)}
                 onRequestCloseSidebar={() => setIsSidebarOpen(false)}
                 categories={categories}
                 activeCategory={activeCategory}
@@ -267,9 +346,16 @@ export default function App() {
                 onToggleTag={handleToggleTag}
                 currentIndex={currentIndex}
                 deckLength={deckLength}
+                direction={direction}
+                lapCount={lapCount}
                 onPrevious={goPrevious}
                 onNext={goNext}
+                onRestart={restart}
                 reverseMode={settings.reverseFlashcardMode}
+                shuffleMode={settings.shuffleMode}
+                onUpdateSetting={updateSetting}
+                canSpeak={canSpeak}
+                onSpeak={handleSpeak}
               />
             ) : (
               <Navigate to="/add-words" replace />

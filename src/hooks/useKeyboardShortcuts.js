@@ -6,6 +6,8 @@
  *   Space / Enter   -> flip the current card (reveal/hide meaning)
  *   ArrowRight      -> next card
  *   ArrowLeft       -> previous card
+ *   1 – 9           -> toggle the Nth tag on the current card
+ *   P               -> pronounce the current word (when audio is on)
  *
  * Guards against firing while the user is typing in any text input,
  * textarea, select, or contenteditable element (e.g. the import
@@ -29,12 +31,26 @@ function isTypingTarget(target) {
   return false;
 }
 
-export function useKeyboardShortcuts({ onFlip, onNext, onPrevious, enabled = true }) {
+export function useKeyboardShortcuts({
+  onFlip,
+  onNext,
+  onPrevious,
+  onToggleTagAt,
+  onSpeak,
+  enabled = true,
+}) {
   useEffect(() => {
     if (!enabled) return;
 
     const handleKeyDown = (event) => {
       if (isTypingTarget(event.target)) return;
+      // Leave browser/OS shortcuts (Ctrl+1 to switch tabs, etc.) alone.
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      // Enter/Space on a focused button should press that button, not
+      // also flip the card underneath it.
+      if ((event.key === " " || event.key === "Enter") && event.target?.closest?.("button, a, [role='button']")) {
+        if (!event.target.closest("[data-flashcard]")) return;
+      }
 
       switch (event.key) {
         case " ":
@@ -51,12 +67,23 @@ export function useKeyboardShortcuts({ onFlip, onNext, onPrevious, enabled = tru
           event.preventDefault();
           onPrevious();
           break;
+        case "p":
+        case "P":
+          if (onSpeak) {
+            event.preventDefault();
+            onSpeak();
+          }
+          break;
         default:
+          if (onToggleTagAt && /^[1-9]$/.test(event.key)) {
+            event.preventDefault();
+            onToggleTagAt(Number(event.key) - 1);
+          }
           break;
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onFlip, onNext, onPrevious, enabled]);
+  }, [onFlip, onNext, onPrevious, onToggleTagAt, onSpeak, enabled]);
 }
