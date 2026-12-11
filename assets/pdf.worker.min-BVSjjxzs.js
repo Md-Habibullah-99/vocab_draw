@@ -1,0 +1,1 @@
+var e=`/vocab_draw/assets/pdf.worker.min-CrMmvqMo.mjs`;export{e as default};
