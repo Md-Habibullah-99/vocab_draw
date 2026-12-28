@@ -5,11 +5,22 @@
     <!-- favicon -->
      <link rel="icon" type="image/svg+xml" href="/vocab_draw/assets/favicon-WnW_Op4r.svg" />
 
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- No viewport-fit=cover: with it, Capacitor passes the status/navigation
+         bar sizes to the page, and Android 14 and older count them twice. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#F6F1E7" />
+    <script>
+      // Set the theme before first paint so dark mode never flashes light.
+      // utils/theme.js takes over once the app is running.
+      try {
+        var t = (JSON.parse(localStorage.getItem("flashcards.settings.v1")) || {}).theme;
+        if (t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches))
+          document.documentElement.classList.add("dark");
+      } catch (e) {}
+    </script>
     <title>Vocabulary Drawer — Flashcard Generator</title>
-    <script type="module" crossorigin src="/vocab_draw/assets/index-7yMaX0QJ.js"></script>
-    <link rel="stylesheet" crossorigin href="/vocab_draw/assets/index-5LOU2Gy3.css">
+    <script type="module" crossorigin src="/vocab_draw/assets/index-Al133F66.js"></script>
+    <link rel="stylesheet" crossorigin href="/vocab_draw/assets/index-CRUOFYLq.css">
   </head>
   <body>
     <div id="root"></div>
