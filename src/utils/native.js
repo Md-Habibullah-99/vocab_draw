@@ -5,7 +5,7 @@
  * than in a browser. Each function falls back to the web behavior, so
  * callers never check the platform themselves.
  */
-import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
+import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { App as NativeApp } from "@capacitor/app";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
@@ -13,10 +13,19 @@ import { Share } from "@capacitor/share";
 
 export const isNative = Capacitor.isNativePlatform();
 
-/** Light (dark = false) or dark status/navigation bar icons to match the theme. */
-export function setSystemBarsDark(dark) {
+// android/app/src/main/java/com/vocabularydrawer/myapp/BarColorPlugin.java
+const BarColor = registerPlugin("BarColor");
+
+/** Matches the status and navigation bars (icons and background) to the theme. */
+export async function setSystemBars(dark, color) {
   if (!isNative) return;
-  SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
+  try {
+    // In this order: setStyle also resets the background.
+    await SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
+    await BarColor.set({ color, darkIcons: !dark });
+  } catch {
+    // Only cosmetic.
+  }
 }
 
 /** A light tap, for grading a card. Silent on devices without a motor. */

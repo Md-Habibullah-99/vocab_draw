@@ -33,6 +33,7 @@
  *  - history: [{cardId, word, meaning, category, viewedAt}], most recent first
  *  - onClearHistory: () => void
  *  - onRestoreBackup: (cards: Array) => void — called with parsed cards from an uploaded backup file
+ *  - onReplayTour: () => void — shows the guided tour again
  *  - onOpenCard: (cardId) => void — jumps to a card in the study view (tapping a history entry)
  */
 
@@ -51,6 +52,7 @@ import {
   Sun,
   Moon,
   SunMoon,
+  Compass,
 } from "lucide-react";
 import { ConfirmSheet } from "./ui/Sheet";
 import { useToast } from "./ui/Toast";
@@ -100,6 +102,7 @@ export default function SettingsPanel({
   onClearHistory,
   onRestoreBackup,
   onOpenCard,
+  onReplayTour,
 }) {
   const toast = useToast();
   useDismiss(isOpen, onClose);
@@ -165,19 +168,24 @@ export default function SettingsPanel({
         role="dialog"
         aria-label="Settings"
         aria-hidden={!isOpen}
-        className={`pt-safe fixed top-0 right-0 h-full w-full max-w-sm bg-paper border-l border-rule z-50 shadow-pop transition-[transform,visibility] duration-300 overflow-y-auto ${
+        className={`fixed top-0 right-0 h-full w-full max-w-sm bg-paper border-l border-rule z-50 shadow-pop transition-[transform,visibility] duration-300 flex flex-col ${
           isOpen ? "translate-x-0 visible" : "translate-x-full invisible"
         }`}
       >
-        <div className="flex items-center justify-between px-5 py-2.5 border-b border-rule sticky top-0 bg-paper z-10">
+        <div className="flex items-center justify-between flex-shrink-0 px-5 py-2 border-b border-rule">
           <h2 className="font-display font-semibold text-xl text-ink">Settings</h2>
           <button type="button" onClick={onClose} aria-label="Close settings" className="icon-btn -mr-2">
             <X size={18} />
           </button>
         </div>
 
-        <div className="pb-safe">
+        <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="px-4 py-4 flex flex-col gap-3">
+            <button type="button" onClick={onReplayTour} className="btn btn-outline w-full justify-start">
+              <Compass size={16} className="text-ink/65" />
+              Show me how the app works
+            </button>
+
             {/* ----- Appearance ----- */}
             <div className="panel p-4">
               <h3 className="font-body text-sm font-medium text-ink mb-2.5">Appearance</h3>

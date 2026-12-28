@@ -280,21 +280,12 @@ export function useFlashcards() {
   }, []);
 
   /**
-   * Moves a single card into a different category by id — the
-   * per-card counterpart to mergeCategory below (which moves every
-   * card in a whole category at once). Used by the inter-category
-   * drag-and-drop on the management page. Immutable: only the moved
-   * card's object is replaced, everything else in `cards` keeps
-   * referential identity.
+   * Applies `change(card) -> updates` to several cards at once: moving
+   * or tagging a selection, and undoing either.
    */
-  const moveCardToCategory = useCallback((cardId, newCategory) => {
-    const trimmed = (newCategory || "").trim();
-    if (!trimmed) return;
-    setCards((prev) =>
-      prev.map((card) =>
-        card.id === cardId ? { ...card, category: trimmed } : card
-      )
-    );
+  const updateCards = useCallback((cardIds, change) => {
+    const ids = new Set(cardIds);
+    setCards((prev) => prev.map((card) => (ids.has(card.id) ? { ...card, ...change(card) } : card)));
   }, []);
 
   // ---- Category management -------------------------------------------
@@ -310,36 +301,23 @@ export function useFlashcards() {
     setCards((prev) => mergeCategories(prev, fromCategory, toCategory));
   }, []);
 
-  /**
-   * PERMANENTLY deletes every card filed under `category`. This is the
-   * "delete the words entirely" branch of ManagePage's category
-   * delete-confirmation modal — the other branch ("move words into
-   * Default/Unassigned") doesn't need a new action at all, since that's
-   * just mergeCategory(category, "General") reusing the rewrite above.
-   * "All Words" can't be deleted (it isn't a real category).
-   */
-  const deleteCategoryCards = useCallback((category) => {
-    if (category === ALL_WORDS_CATEGORY) return;
-    setCards((prev) => prev.filter((c) => c.category !== category));
+  /** Deletes cards by id. Callers offer Undo through insertCards. */
+  const deleteCards = useCallback((cardIds) => {
+    const ids = new Set(cardIds);
+    setCards((prev) => prev.filter((c) => !ids.has(c.id)));
   }, []);
 
   /**
-   * PERMANENTLY deletes a single card by id — the per-card counterpart
-   * to deleteCategoryCards above (which deletes every card in a whole
-   * category at once). Used by the
-   * word editor, which offers Undo (insertCard) instead of a
-   * confirmation dialog.
+   * Puts deleted cards back where they were (Undo).
+   * @param {Array<{card: object, index: number}>} entries - in deck order
    */
-  const deleteCard = useCallback((cardId) => {
-    setCards((prev) => prev.filter((c) => c.id !== cardId));
-  }, []);
-
-  /** Puts a deleted card back where it was (Undo). */
-  const insertCard = useCallback((card, index) => {
+  const insertCards = useCallback((entries) => {
     setCards((prev) => {
-      if (prev.some((c) => c.id === card.id)) return prev;
+      const existing = new Set(prev.map((c) => c.id));
       const next = [...prev];
-      next.splice(index, 0, card);
+      for (const { card, index } of entries) {
+        if (!existing.has(card.id)) next.splice(index, 0, card);
+      }
       return next;
     });
   }, []);
@@ -405,11 +383,10 @@ export function useFlashcards() {
     updateSetting,
     resetAll,
     addCard,
-    moveCardToCategory,
+    updateCards,
     mergeCategory,
-    deleteCategoryCards,
-    deleteCard,
-    insertCard,
+    deleteCards,
+    insertCards,
     addCustomTag,
     renameTag,
     deleteCustomTag,

@@ -118,6 +118,7 @@ export default function HomeView({
           <div className="flex items-center justify-between gap-2 mb-2 sm:mb-4">
             <button
               type="button"
+              data-tour="deck"
               onClick={onOpenSidebar}
               className="min-w-0 px-2.5 py-1.5 -ml-2.5 rounded-sm text-left hover:bg-ink/[0.05] md:pointer-events-none"
               aria-label={`Current deck: ${activeCategory}, ${activeTagName}. Change deck`}
@@ -134,7 +135,7 @@ export default function HomeView({
               </span>
             </button>
 
-            <div className="flex items-center gap-1.5 flex-shrink-0">
+            <div className="flex items-center gap-1.5 flex-shrink-0" data-tour="modes">
               <ToggleChip
                 Icon={Shuffle}
                 label="Shuffle"

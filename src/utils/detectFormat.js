@@ -3,7 +3,8 @@
  * ----------------
  * Guesses how a pasted word list is laid out, so most people never open
  * the format options. Returns the matching format choice for ImportPanel,
- * or null when nothing fits clearly (the learner's own choice stays).
+ * or null for an empty text. Lists that fit no strict format, or mix
+ * several, get the flexible "smart" preset (smartParser.js).
  *
  *   { mode: "preset", preset }
  *   { mode: "easy", wordSeparatorId, wordCustomValue, hasExampleLine }
@@ -31,9 +32,17 @@ export function detectFormat(rawText) {
     .filter((line) => line.trim())
     .slice(0, 200);
   if (lines.length === 0) return null;
+  const smart = { mode: "preset", preset: "smart" };
 
-  if (share(lines, (l) => /^\s*\d+\.\s+\S/.test(l)) >= 0.3) {
-    return { mode: "preset", preset: "numbered" };
+  const numbered = lines.filter((l) => /^\s*\d+\.\s+\S/.test(l));
+  if (numbered.length / lines.length >= 0.3) {
+    // "1. word - meaning": the numbers are only decoration.
+    const hasSeparator = share(numbered, (l) => SEPARATORS.some(({ id, test }) => id !== "comma" && l.includes(test)));
+    return hasSeparator >= 0.6 ? smart : { mode: "preset", preset: "numbered" };
+  }
+  // A mix of separators, bullets or brackets.
+  if (share(lines, (l) => /^\s*([-*•●▪◦‣]|\d+\))\s/.test(l) || /\S\s*\([^()]+\)\s*$/.test(l)) >= 0.4) {
+    return smart;
   }
   if (share(lines, (l) => /^\s*"[^"]+"\s+"[^"]+"\s*$/.test(l)) >= 0.6) {
     return { mode: "preset", preset: "quoted-space" };
@@ -55,14 +64,15 @@ export function detectFormat(rawText) {
       exampleLines.length > 0 &&
       share(exampleLines, isSentence) >= 0.6 &&
       share(wordLines, isSentence) <= 0.3;
+    // Only some words have an example, so lines can't be paired up blindly.
+    if (!hasExampleLine && sentences > 0.1) return smart;
     return { mode: "easy", wordSeparatorId: id, wordCustomValue: value, hasExampleLine };
   }
 
-  // "Word Meaning", with or without an example sentence underneath.
-  if (share(lines, (l) => /\S\s+\S/.test(l.trim())) >= 0.6) {
-    return sentences >= 0.35
-      ? { mode: "preset", preset: "space-pair" }
-      : { mode: "easy", wordSeparatorId: "space", wordCustomValue: "", hasExampleLine: false };
+  // "Word Meaning" with an example under every word pairs up strictly.
+  // With only some examples, or none, the flexible preset does better.
+  if (sentences >= 0.45 && share(lines, (l) => /\S\s+\S/.test(l.trim())) >= 0.6) {
+    return { mode: "preset", preset: "space-pair" };
   }
-  return null;
+  return smart;
 }

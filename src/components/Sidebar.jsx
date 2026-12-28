@@ -158,7 +158,7 @@ export default function Sidebar({
   return (
     <nav
       aria-label="Flashcard categories"
-      className={`pt-safe md:pt-0 fixed inset-y-0 left-0 z-40 w-80 max-w-[85vw] flex-shrink-0 border-r border-rule bg-paper md:static md:z-auto md:w-72 md:max-w-none md:h-full overflow-y-auto shadow-pop md:shadow-none transition-[transform,visibility] duration-200 ease-out ${
+      className={`fixed inset-y-0 left-0 z-40 w-80 max-w-[85vw] flex-shrink-0 border-r border-rule bg-paper md:static md:z-auto md:w-72 md:max-w-none md:h-full overflow-y-auto shadow-pop md:shadow-none transition-[transform,visibility] duration-200 ease-out ${
         isMobileOpen ? "translate-x-0" : "invisible -translate-x-full md:visible md:translate-x-0"
       }`}
     >

@@ -25,7 +25,7 @@
  * title and Settings.
  *  - isSettingsOpen / onOpenSettings / onCloseSettings
  *  - settings, onUpdateSetting, onResetData, cards, categories, tags,
- *    history, onClearHistory, onOpenCard, onRestoreBackup: forwarded
+ *    history, onClearHistory, onOpenCard, onReplayTour, onRestoreBackup: forwarded
  *    straight through to SettingsPanel
  *  - showDuplicateReview, pendingImport, onConfirmDuplicateReview,
  *    onCancelDuplicateReview: forwarded to DuplicateReviewPanel
@@ -58,6 +58,7 @@ export default function Layout({
   history,
   onClearHistory,
   onOpenCard,
+  onReplayTour,
   onRestoreBackup,
   showDuplicateReview,
   pendingImport,
@@ -70,7 +71,7 @@ export default function Layout({
   return (
     <div className="app-shell paper-texture overflow-hidden flex flex-col font-body">
       {/* Top bar */}
-      <header className="flex-shrink-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-5 h-14 box-content pt-safe border-b border-rule bg-paper">
+      <header className="flex-shrink-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-5 h-14 border-b border-rule bg-paper">
         {/* basename="/vocab_draw" on the router means "/" here always
             resolves to "/vocab_draw" in the actual URL bar. */}
         <Link to="/" className="flex items-center gap-2 min-w-0">
@@ -80,7 +81,7 @@ export default function Layout({
 
         <div className="flex items-center gap-1.5">
           {showNav && (
-            <nav aria-label="Main" className="hidden md:flex items-center gap-1 mr-1">
+            <nav aria-label="Main" data-tour="nav" className="hidden md:flex items-center gap-1 mr-1">
               {items.map(({ to, label, Icon, end }) => (
                 <NavLink
                   key={to}
@@ -134,7 +135,8 @@ export default function Layout({
       {showNav && (
         <nav
           aria-label="Main"
-          className="md:hidden flex-shrink-0 z-20 bg-surface border-t border-rule pb-safe"
+          data-tour="nav"
+          className="md:hidden flex-shrink-0 z-20 bg-paper border-t border-rule"
         >
           <div className="flex">
             {items.map(({ to, label, Icon, end }) => (
@@ -178,6 +180,7 @@ export default function Layout({
         history={history}
         onClearHistory={onClearHistory}
         onOpenCard={onOpenCard}
+        onReplayTour={onReplayTour}
         onRestoreBackup={onRestoreBackup}
       />
     </div>

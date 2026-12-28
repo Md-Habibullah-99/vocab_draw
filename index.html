@@ -5,7 +5,9 @@
     <!-- favicon -->
      <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- No viewport-fit=cover: with it, Capacitor passes the status/navigation
+         bar sizes to the page, and Android 14 and older count them twice. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#F6F1E7" />
     <script>
       // Set the theme before first paint so dark mode never flashes light.

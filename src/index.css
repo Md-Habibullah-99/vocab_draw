@@ -184,13 +184,6 @@ body {
   .eyebrow { @apply font-body text-xs font-medium text-ink/60; }
 }
 
-/* Room for the phone's status bar / gesture bar on edge-to-edge screens.
-   Capacitor's Android app provides --safe-area-inset-* variables (older
-   WebViews don't support env() there); browsers use env(). Both are 0
-   on desktop. */
-.pt-safe { padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); }
-.pb-safe { padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); }
-
 /* Respect reduced-motion preferences: replace the 3D flip with an
    instant state change, no spin. */
 @media (prefers-reduced-motion: reduce) {

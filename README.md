@@ -36,6 +36,10 @@ in `src/utils/native.js` and `speech.js`: export opens the share sheet,
 Listen uses the phone's text-to-speech, and the back button closes
 whatever is open before leaving the app.
 
+The page must not set `viewport-fit=cover`: Capacitor would then pass the
+status and navigation bar sizes to the page, and Android 14 and older end
+up counting them twice. `BarColorPlugin.java` paints the bars instead.
+
 App icon and splash are generated from `assets/` with
 `npx @capacitor/assets generate --android`.
 
@@ -52,23 +56,31 @@ Settings → Restore from backup on the other side.
   for you (`utils/detectFormat.js`), with a live preview and word count.
   The options below are there when the guess is wrong.
 - **Light, dark or system theme** — in Settings.
+- **Guided tour** — each page shows a short tour the first time it opens
+  (`components/Tour.jsx`). Settings can replay it.
+- **Manage like folders** — open a category to see, rename or delete it.
+  Select (or press and hold) words to move, tag or delete many at once.
+  Everything offers Undo.
 - **One word editor** — tap a word on Manage, or the pencil on a card, to
-  edit, move, duplicate or delete it. Deleting offers Undo.
+  edit, move, duplicate or delete it.
 - **Ways to set the input format**:
-  - **Easy** (default) — answer two plain-language questions ("what
+  - **Presets** (default) — pick the example that looks like your list.
+    The flexible ones (`utils/smartParser.js`) cope with numbers, bullets,
+    mixed separators, brackets and occasional example sentences; the
+    separator can also be set by hand. The strict ones are numbered,
+    quoted, colon, space-separated and three-line.
+  - **Questions** — answer two plain-language questions ("what
     separates the word from its meaning?", "is there an example
     line?") by picking from chips like *a space*, *a colon*, *a dash*,
     *an arrow*, or typing your own symbol. A live preview shows the
     parsed result as you choose, before you even click Parse. No regex
     knowledge needed.
-  - **Preset** — five common fixed shapes: numbered
-    (`21. Word Meaning`), quoted (`"Word" "Meaning"`), colon
-    (`Word : Meaning`), space-separated (`Word Meaning`), and three-line
-    (`Word` / `Meaning` / `Example`).
   - **Advanced** — write your own regex with named groups
     `(?<word>)` `(?<meaning>)` `(?<example>)` `(?<exampleMeaning>)`,
-    for formats the other two modes can't express.
+    for formats the other modes can't express.
   - Any of the three can be saved as a named profile for reuse.
+  - With any format, **Swap word and meaning** flips lists that start with
+    the meaning, and lists without category names can be given one.
 - **File import** — paste text directly, or load a `.txt`, `.pdf`
   (text extracted client-side via `pdfjs-dist`, lazy-loaded), or
   `.json` file (tolerant of alternate key names like `term`/`translation`).
@@ -93,7 +105,7 @@ Settings → Restore from backup on the other side.
 - **Multi-tagging** — a card can hold several tags at once (e.g. Easy +
   Done, or Favorite + Done). The one exception: Difficult and Easy are
   mutually exclusive — selecting one clears the other.
-- **Visual regex feedback** — while building a format in "Easy" or
+- **Visual regex feedback** — while building a format in "Questions" or
   "Advanced" mode, paste a sample of your real text and see it
   highlighted live: word in one color, meaning in another, example and
   its translation in two more, with a swatch legend. Shows exactly what
@@ -138,7 +150,8 @@ parser.py                      Standalone Python parser (numbered text -> JSON)
 src/
   utils/
     textParser.js               Client-side parser for the original numbered format
-    easyFormatBuilder.js         Turns plain-language choices into a regex (the "Easy" mode)
+    smartParser.js               The flexible presets
+    easyFormatBuilder.js         Turns plain-language choices into a regex (the "Questions" mode)
     formatProfiles.js           All format presets + custom regex engine + match-span inspector
     fileImport.js                .txt / .pdf / .json file reading and normalization
     exportWords.js               Builds .txt / .json exports, scoped by category or tag
@@ -161,7 +174,9 @@ src/
     WordEditorSheet.jsx          Add / edit one word
     ui/                          Sheet (dialogs), Toast (messages with Undo)
     SettingsPanel.jsx            Slide-in settings drawer: preferences, export, restore, history, reset
-    ImportPanel.jsx              Easy/Preset/Advanced format selection + paste/file import
+    Tour.jsx                     Guided tour, one per page
+    BulkSheets.jsx               Move / tag / rename dialogs for Manage
+    ImportPanel.jsx              Presets/Questions/Build your own/Regex format selection + paste/file import
     RegexHighlightPreview.jsx    Color-coded "what is my format selecting" live highlight
     DuplicateReviewPanel.jsx     Shared skip/add-anyway review screen for import + restore
   App.jsx                        Layout + wiring between the above

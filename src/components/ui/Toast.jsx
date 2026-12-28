@@ -30,7 +30,7 @@ export function ToastProvider({ children }) {
       {children}
       <div
         role="status"
-        className="pt-safe fixed top-0 inset-x-0 z-[70] flex justify-center pl-3 pr-[60px] md:px-4 pointer-events-none font-body"
+        className="fixed top-0 inset-x-0 z-[70] flex justify-center pl-3 pr-[60px] md:px-4 pointer-events-none font-body"
       >
         {toast && (
           <div

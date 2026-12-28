@@ -24,7 +24,7 @@ export default function DeckControls({
   return (
     <div className="mt-4">
       {isRevealed ? (
-        <div className="flex gap-2.5">
+        <div className="flex gap-2.5" data-tour="grade">
           <button
             type="button"
             onClick={() => onGrade(false)}
@@ -45,7 +45,7 @@ export default function DeckControls({
           </button>
         </div>
       ) : (
-        <button type="button" onClick={onReveal} className="btn btn-primary w-full min-h-[52px] text-[15px]">
+        <button type="button" data-tour="grade" onClick={onReveal} className="btn btn-primary w-full min-h-[52px] text-[15px]">
           Show answer
         </button>
       )}

@@ -6,12 +6,15 @@
  *
  *  - Automatic format detection (utils/detectFormat.js): pasting or
  *    loading a list picks the format, until the learner picks one.
- *  - "Easy" format mode (default) — answer two plain-language
+ *  - "Preset" mode (default) — pick the example that looks like your
+ *    list. The flexible ones cope with mixed lists (smartParser.js).
+ *  - "Easy" mode ("Questions") — answer two plain-language
  *    questions ("what separates the word from its meaning?", "is
  *    there an example line?") and a regex is generated for you behind
  *    the scenes. No regex knowledge required. Includes a live preview
  *    that parses the first couple of lines as you type/choose.
- *  - "Preset" mode — pick one of five common fixed shapes directly.
+ *  - For any format: swap word and meaning, and pick a category for
+ *    lists that don't name one.
  *  - "Advanced" mode — write your own regex with named groups, for
  *    formats the easy builder can't express.
  *  - Loading a .txt or .pdf file (text is extracted, then run through
@@ -22,6 +25,7 @@
  *
  * Props:
  *  - onImport: (cards: Array) => void — called with the parsed array
+ *  - categories: existing category names, suggested for new words
  *  - formatProfiles: saved custom profiles (from useFlashcards)
  *  - onSaveFormatProfile: (profile) => void
  *  - onDeleteFormatProfile: (profileId) => void
@@ -29,34 +33,16 @@
  */
 
 import React, { useState, useRef, useMemo, useEffect, useDeferredValue } from "react";
-import { Upload, ChevronDown, Save, Trash2, AlertCircle, Plus, Sparkles, X } from "lucide-react";
+import { ArrowLeftRight, Upload, ChevronDown, Save, Trash2, AlertCircle, Plus, Sparkles, X } from "lucide-react";
 import { parseWithProfile, PRESETS } from "../utils/formatProfiles";
 import { readTextFile, extractPdfText, readJsonFile, getFileExtension } from "../utils/fileImport";
 import { SEPARATOR_OPTIONS, buildEasyProfile, describeEasyProfile } from "../utils/easyFormatBuilder";
 import { detectFormat } from "../utils/detectFormat";
+import { SEPARATOR_CHOICES } from "../utils/smartParser";
 import RegexHighlightPreview from "./RegexHighlightPreview";
 import FormatBuilder from "./FormatBuilder";
 
 const PREVIEW_COUNT = 5;
-
-const PRESET_PLACEHOLDERS = {
-  numbered: `BASIC NOUNS AND ADJECTIVES
-21. Evet Yes
-Evet, biliyorum. Yes, I know.`,
-  "quoted-space": `BASIC NOUNS AND ADJECTIVES
-"Evet" "Yes"
-"Evet, biliyorum." "Yes, I know."`,
-  colon: `BASIC NOUNS AND ADJECTIVES
-Evet : Yes
-Evet, biliyorum. : Yes, I know.`,
-  "space-pair": `BASIC NOUNS AND ADJECTIVES
-Evet Yes
-Evet, biliyorum. Yes, I know.`,
-  "three-line": `BASIC NOUNS AND ADJECTIVES
-Evet
-Yes
-Evet, biliyorum.`,
-};
 
 const EASY_PLACEHOLDER = `BASIC NOUNS AND ADJECTIVES
 Evet Yes
@@ -86,6 +72,14 @@ const REGEX_PLACEHOLDER = String.raw`(?<word>\w+)\s+(?<meaning>\w+)\n(?<example>
 
 /** The multi-line patterns expect \n line ends; Windows files have \r\n. */
 const normalizeLines = (raw) => raw.replace(/\r\n?/g, "\n");
+
+function hasUncategorized(text, profile) {
+  try {
+    return parseWithProfile(text, profile).some((c) => c.category === "Uncategorized");
+  } catch {
+    return false;
+  }
+}
 
 /** Small radio-style chip used for separator choices in the Easy builder. */
 function SeparatorChips({ value, customValue, onChange, onCustomChange, idPrefix }) {
@@ -121,6 +115,7 @@ function SeparatorChips({ value, customValue, onChange, onCustomChange, idPrefix
 
 export default function ImportPanel({
   onImport,
+  categories = [],
   formatProfiles = [],
   onSaveFormatProfile,
   onDeleteFormatProfile,
@@ -128,8 +123,11 @@ export default function ImportPanel({
 }) {
   const [text, setText] = useState("");
   const [error, setError] = useState(null);
-  const [formatMode, setFormatMode] = useState("easy"); // 'easy' | 'preset' | 'regex' | 'builder'
-  const [preset, setPreset] = useState("numbered");
+  const [formatMode, setFormatMode] = useState("preset"); // 'easy' | 'preset' | 'regex' | 'builder'
+  const [preset, setPreset] = useState("smart");
+  const [separator, setSeparator] = useState("auto"); // for the flexible presets
+  const [isSwapped, setIsSwapped] = useState(false);
+  const [category, setCategory] = useState("");
   const [regexPattern, setRegexPattern] = useState("");
   const [regexFlags, setRegexFlags] = useState("m");
   const [showFormatPanel, setShowFormatPanel] = useState(false);
@@ -178,8 +176,10 @@ export default function ImportPanel({
     if (detected) applyProfile(detected);
   }, [deferredText, isAutoFormat]);
 
+  const presetLayout = PRESETS.find((p) => p.id === preset)?.layout;
+
   // Builds the actual profile to run, depending on which mode is active.
-  const activeProfile = useMemo(() => {
+  const formatProfile = useMemo(() => {
     if (formatMode === "easy") {
       try {
         return buildEasyProfile(easyAnswers);
@@ -194,17 +194,23 @@ export default function ImportPanel({
       if (!builderUsable) return null; // needs at least [word] and [meaning] chips placed
       return { mode: "regex", pattern: builderPattern, flags: builderFlags };
     }
-    return { mode: "preset", preset };
+    return { mode: "preset", preset, separator };
   }, [
     formatMode,
     easyAnswers,
     regexPattern,
     regexFlags,
     preset,
+    separator,
     builderPattern,
     builderFlags,
     builderUsable,
   ]);
+
+  const activeProfile = useMemo(
+    () => formatProfile && { ...formatProfile, swap: isSwapped, category: category.trim() },
+    [formatProfile, isSwapped, category],
+  );
 
   // Live preview: try parsing just the textarea's content (or, if it's
   // empty, the relevant placeholder) so the learner can see whether
@@ -215,7 +221,7 @@ export default function ImportPanel({
     : formatMode === "easy"
       ? EASY_PLACEHOLDER
       : formatMode === "preset"
-        ? PRESET_PLACEHOLDERS[preset]
+        ? PRESETS.find((p) => p.id === preset)?.sample
         : formatMode === "builder"
           ? EASY_PLACEHOLDER
           : "";
@@ -231,6 +237,7 @@ export default function ImportPanel({
   }, [activeProfile, previewSource]);
 
   const applyProfile = (profile) => {
+    if ("swap" in profile) setIsSwapped(!!profile.swap); // saved formats only, not detected ones
     if (profile.mode === "easy") {
       setFormatMode("easy");
       setWordSeparatorId(profile.wordSeparatorId || "space");
@@ -243,7 +250,10 @@ export default function ImportPanel({
       return;
     }
     setFormatMode(profile.mode);
-    if (profile.mode === "preset") setPreset(profile.preset || "numbered");
+    if (profile.mode === "preset") {
+      setPreset(profile.preset || "smart");
+      setSeparator(profile.separator || "auto");
+    }
     if (profile.mode === "regex") {
       setRegexPattern(profile.pattern || "");
       setRegexFlags(profile.flags || "m");
@@ -298,8 +308,8 @@ export default function ImportPanel({
     if (!saveProfileName.trim()) return;
     const profileToSave =
       formatMode === "easy"
-        ? { mode: "easy", ...easyAnswers, name: saveProfileName.trim() }
-        : { ...activeProfile, name: saveProfileName.trim() };
+        ? { mode: "easy", ...easyAnswers, swap: isSwapped, name: saveProfileName.trim() }
+        : { ...formatProfile, swap: isSwapped, name: saveProfileName.trim() };
     onSaveFormatProfile?.(profileToSave);
     setSaveProfileName("");
   };
@@ -318,6 +328,8 @@ export default function ImportPanel({
     setFormatMode(mode);
   };
 
+  // Only lists without category names of their own need one picked.
+  const needsCategory = hasText && !!formatProfile && preview.ok && hasUncategorized(deferredText, formatProfile);
   const cardCount = hasText && preview.ok ? preview.cards.length : 0;
 
   return (
@@ -329,13 +341,13 @@ export default function ImportPanel({
               <h1 className="font-display font-semibold text-2xl leading-tight text-ink">Add words</h1>
               <p className="text-sm text-ink/65">Paste a word list, or load a .txt, .pdf or .json file.</p>
             </div>
-            <button type="button" onClick={onAddSingleWord} className="btn btn-outline flex-shrink-0">
+            <button type="button" data-tour="one-word" onClick={onAddSingleWord} className="btn btn-outline flex-shrink-0">
               <Plus size={16} />
               One word
             </button>
           </div>
 
-          <div className="panel overflow-hidden focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
+          <div data-tour="paste" className="panel overflow-hidden focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
             <textarea
               value={text}
               onChange={(e) => {
@@ -347,7 +359,7 @@ export default function ImportPanel({
                 formatMode === "easy" || formatMode === "builder"
                   ? EASY_PLACEHOLDER
                   : formatMode === "preset"
-                    ? PRESET_PLACEHOLDERS[preset]
+                    ? PRESETS.find((p) => p.id === preset)?.sample
                     : REGEX_PLACEHOLDER
               }
               rows={9}
@@ -440,9 +452,45 @@ export default function ImportPanel({
             </div>
           )}
 
+          {hasText && preview.ok && (
+            <div className="mt-3 flex flex-col gap-3">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isSwapped}
+                onClick={() => setIsSwapped((v) => !v)}
+                className={`btn self-start border ${
+                  isSwapped ? "border-accent bg-accent/10 text-accent" : "border-rule bg-surface text-ink/80"
+                }`}
+              >
+                <ArrowLeftRight size={16} />
+                Swap word and meaning
+              </button>
+              {needsCategory && (
+                <label className="flex flex-col gap-1">
+                  <span className="eyebrow">Put these words in</span>
+                  <input
+                    type="text"
+                    list="import-categories"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    placeholder="Category name (optional)"
+                    className="field"
+                  />
+                  <datalist id="import-categories">
+                    {categories.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </label>
+              )}
+            </div>
+          )}
+
           {/* Format selector toggle */}
           <button
             type="button"
+            data-tour="format"
             onClick={() => setShowFormatPanel((v) => !v)}
             aria-expanded={showFormatPanel}
             className="panel w-full flex items-center justify-between gap-3 mt-4 px-4 py-2.5 text-left hover:border-ink/40 transition-colors"
@@ -466,8 +514,8 @@ export default function ImportPanel({
             <div className="panel p-4 mt-2">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mb-4">
                 {[
-                  { id: "easy", label: "Easy" },
-                  { id: "preset", label: "Preset" },
+                  { id: "preset", label: "Presets" },
+                  { id: "easy", label: "Questions" },
                   { id: "builder", label: "Build your own" },
                   { id: "regex", label: "Regex" },
                 ].map((m) => (
@@ -560,31 +608,59 @@ export default function ImportPanel({
 
               {/* ----- PRESET MODE ----- */}
               {formatMode === "preset" && (
-                <div className="flex flex-col gap-1.5">
-                  {PRESETS.map((p) => (
-                    <label
-                      key={p.id}
-                      className={`flex items-start gap-2 px-2 py-1.5 rounded-sm cursor-pointer text-sm ${
-                        preset === p.id ? "bg-accent/10" : "hover:bg-ink/[0.03]"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="preset"
-                        className="mt-1"
-                        checked={preset === p.id}
-                        onChange={() => {
+                <>
+                  <div role="radiogroup" aria-label="Preset" className="grid grid-cols-2 gap-2">
+                    {PRESETS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={preset === p.id}
+                        onClick={() => {
                           setIsAutoFormat(false);
                           setPreset(p.id);
+                          setSeparator("auto");
                         }}
-                      />
-                      <span>
-                        <span className="font-mono text-[12px] text-ink block">{p.label}</span>
-                        <span className="text-ink/65 text-xs">{p.description}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
+                        className={`flex flex-col min-w-0 rounded-sm border p-2.5 text-left transition-colors ${
+                          preset === p.id
+                            ? "border-accent bg-accent/10 ring-1 ring-accent"
+                            : "border-rule hover:border-ink/40"
+                        }`}
+                      >
+                        <span className="block text-sm font-medium text-ink">{p.label}</span>
+                        <span className="block text-xs text-ink/65 mb-auto">{p.description}</span>
+                        <span className="mt-2 block overflow-hidden rounded-[6px] bg-ink/[0.06] px-2 py-1.5 font-mono text-[11px] leading-relaxed text-ink/80 whitespace-pre">
+                          {p.sample}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {["auto", "pair", "example", "columns"].includes(presetLayout) && (
+                    <div className="mt-4">
+                      <p className="text-sm font-medium text-ink mb-1.5">Sign between the word and its meaning</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {SEPARATOR_CHOICES.map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            aria-pressed={separator === s.id}
+                            onClick={() => {
+                              setIsAutoFormat(false);
+                              setSeparator(s.id);
+                            }}
+                            className={`min-w-[44px] min-h-[40px] px-3 rounded-full text-sm border transition-colors ${
+                              separator === s.id
+                                ? "bg-accent text-paper border-accent"
+                                : "border-rule text-ink/75 hover:border-ink/40"
+                            }`}
+                          >
+                            {s.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
 
               {/* ----- DRAG & DROP BUILDER MODE ----- */}
@@ -602,7 +678,7 @@ export default function ImportPanel({
                     <code className="font-mono text-[11px] bg-ink/[0.06] px-1 rounded">
                       (?&lt;example&gt;) (?&lt;exampleMeaning&gt;)
                     </code>
-                    . Most people won't need this — try "Easy" above first.
+                    . Most people won't need this — try "Presets" above first.
                   </label>
                   <input
                     type="text"
@@ -692,6 +768,7 @@ export default function ImportPanel({
       <div className="flex-shrink-0 border-t border-rule bg-paper px-4 sm:px-6 py-2.5">
         <button
           type="button"
+          data-tour="add-button"
           onClick={() => handleParseText(text)}
           disabled={cardCount === 0}
           className="btn btn-primary w-full max-w-2xl mx-auto flex min-h-[48px] text-[15px]"

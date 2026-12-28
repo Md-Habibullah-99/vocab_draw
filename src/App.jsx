@@ -38,6 +38,7 @@ import HomeView from "./components/HomeView";
 import ImportPanel from "./components/ImportPanel";
 import ManagePage from "./components/ManagePage";
 import WordEditorSheet from "./components/WordEditorSheet";
+import Tour, { TOURS } from "./components/Tour";
 import { useToast } from "./components/ui/Toast";
 
 import { useFlashcards } from "./hooks/useFlashcards";
@@ -49,6 +50,7 @@ import {
   getActiveDeck,
   getTagCounts,
   filterByTag,
+  getExclusiveTagsFor,
   ALL_WORDS_CATEGORY,
   UNREAD_TAG_ID,
 } from "./utils/categoryTree";
@@ -95,11 +97,10 @@ export default function App() {
     updateSetting,
     resetAll,
     addCard,
-    moveCardToCategory,
+    updateCards,
     mergeCategory,
-    deleteCategoryCards,
-    deleteCard,
-    insertCard,
+    deleteCards,
+    insertCards,
     addCustomTag,
     renameTag,
     deleteCustomTag,
@@ -234,6 +235,58 @@ export default function App() {
   const openAddWord = (category) => openEditor({ mode: "add", initial: { category } });
   const openEditCard = (card) => openEditor({ mode: "edit", card });
 
+  // ---- Changes to several words at once. All of them can be undone. ----
+
+  const plural = (n) => `${n} word${n === 1 ? "" : "s"}`;
+
+  /** Restores one field of the given cards to what it is right now. */
+  const undoField = (field, ids) => {
+    const before = new Map(cards.filter((c) => ids.includes(c.id)).map((c) => [c.id, c[field]]));
+    return { label: "Undo", onClick: () => updateCards(ids, (c) => ({ [field]: before.get(c.id) })) };
+  };
+
+  const handleMoveCards = (cardIds, category) => {
+    const ids = cards.filter((c) => cardIds.includes(c.id) && c.category !== category).map((c) => c.id);
+    if (ids.length === 0) return;
+    updateCards(ids, () => ({ category }));
+    toast({ message: `Moved ${plural(ids.length)}`, detail: `to ${category}`, action: undoField("category", ids) });
+  };
+
+  const handleTagCards = (cardIds, tagId, on) => {
+    const dropped = on ? [tagId, ...getExclusiveTagsFor(tagId)] : [tagId];
+    updateCards(cardIds, (c) => {
+      const kept = (c.statuses || []).filter((id) => !dropped.includes(id));
+      return { statuses: on ? [...kept, tagId] : kept };
+    });
+    const label = tags.find((t) => t.id === tagId)?.label;
+    toast({
+      message: `${on ? "Tagged" : "Untagged"} ${plural(cardIds.length)}: ${label}`,
+      action: undoField("statuses", cardIds),
+    });
+  };
+
+  const handleDeleteCards = (cardIds) => {
+    const ids = new Set(cardIds);
+    const entries = cards.map((card, index) => ({ card, index })).filter(({ card }) => ids.has(card.id));
+    deleteCards(cardIds);
+    toast({
+      message: entries.length === 1 ? `Deleted “${entries[0].card.word}”` : `Deleted ${plural(entries.length)}`,
+      action: { label: "Undo", onClick: () => insertCards(entries) },
+    });
+  };
+
+  /** Renames a category, or merges it into one that exists. */
+  const handleMergeCategory = (from, to) => {
+    const ids = cards.filter((c) => c.category === from).map((c) => c.id);
+    const isMerge = categories.includes(to);
+    mergeCategory(from, to);
+    toast({
+      message: isMerge ? `Moved ${plural(ids.length)}` : "Category renamed",
+      detail: `to ${to}`,
+      action: undoField("category", ids),
+    });
+  };
+
   const handleSaveWord = (fields) => {
     if (editor.mode === "edit") {
       updateCard(editor.card.id, { ...fields, category: fields.category || "General" });
@@ -245,15 +298,8 @@ export default function App() {
   };
 
   const handleDeleteWord = (card) => {
-    const index = cards.findIndex((c) => c.id === card.id);
-    // The editor's copy can be older than the stored card.
-    const stored = cards[index];
-    deleteCard(card.id);
     setEditor(null);
-    toast({
-      message: `Deleted “${card.word}”`,
-      action: { label: "Undo", onClick: () => insertCard(stored, index) },
-    });
+    handleDeleteCards([card.id]);
   };
 
   /** Jumps to one card in the study view, from Settings' history. */
@@ -383,6 +429,14 @@ export default function App() {
     [showDuplicateReview, isHomeRoute, hasExistingCards, navigate],
   );
 
+  // Each page shows its tour once, when nothing else is on top of it.
+  const tourPage = { "/": hasExistingCards && "study", "/add-words": "add", "/manage": hasExistingCards && "manage" }[
+    location.pathname
+  ];
+  const toursSeen = settings.toursSeen;
+  const showTour =
+    !!tourPage && !toursSeen.includes(tourPage) && !isSettingsOpen && !isSidebarOpen && !showDuplicateReview && !editor;
+
   const realCategories = categories.filter((c) => c !== ALL_WORDS_CATEGORY);
 
   return (
@@ -408,6 +462,11 @@ export default function App() {
               tags={tags}
               history={history}
               onClearHistory={clearHistory}
+              onReplayTour={() => {
+                setIsSettingsOpen(false);
+                updateSetting("toursSeen", []);
+                navigate(hasExistingCards ? "/" : "/add-words");
+              }}
               onOpenCard={handleOpenCard}
               onRestoreBackup={(restoredCards) => {
                 setIsSettingsOpen(false);
@@ -434,7 +493,7 @@ export default function App() {
                   onSelectCategory={handleSelectCategory}
                   getCounts={getCounts}
                   tags={tags}
-                  onMergeCategory={mergeCategory}
+                  onMergeCategory={handleMergeCategory}
                   onAddTag={addCustomTag}
                   onRenameTag={renameTag}
                   onDeleteTag={deleteCustomTag}
@@ -465,6 +524,7 @@ export default function App() {
             path="add-words"
             element={
               <ImportPanel
+                categories={realCategories}
                 formatProfiles={formatProfiles}
                 onSaveFormatProfile={saveFormatProfile}
                 onDeleteFormatProfile={deleteFormatProfile}
@@ -481,9 +541,10 @@ export default function App() {
                 tags={tags}
                 onAddWord={openAddWord}
                 onEditCard={openEditCard}
-                onMoveCardToCategory={moveCardToCategory}
-                onMergeCategory={mergeCategory}
-                onDeleteCategoryCards={deleteCategoryCards}
+                onMoveCards={handleMoveCards}
+                onTagCards={handleTagCards}
+                onDeleteCards={handleDeleteCards}
+                onMergeCategory={handleMergeCategory}
               />
             }
           />
@@ -499,6 +560,14 @@ export default function App() {
         onDuplicate={(card) => openEditor({ mode: "add", initial: card })}
         onClose={() => setEditor(null)}
       />
+      {showTour && (
+        <Tour
+          key={tourPage}
+          page={tourPage}
+          onDone={() => updateSetting("toursSeen", [...toursSeen, tourPage])}
+          onSkip={() => updateSetting("toursSeen", Object.keys(TOURS))}
+        />
+      )}
     </>
   );
 }

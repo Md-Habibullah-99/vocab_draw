@@ -65,7 +65,7 @@ function SheetBody({ onClose, title, children, footer }) {
           </button>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-1 pb-4">{children}</div>
-        <div className={`pb-safe ${footer ? "border-t border-rule" : ""}`}>
+        <div className={footer ? "border-t border-rule" : undefined}>
           {footer && <div className="flex items-center gap-2 px-5 py-3">{footer}</div>}
         </div>
       </div>

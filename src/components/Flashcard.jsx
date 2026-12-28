@@ -107,6 +107,7 @@ export default function Flashcard({
       </div>
 
       <div
+        data-tour="card"
         className="relative w-full flex-1 min-h-[12rem] max-h-[23rem]"
         style={{
           transform: isDragging
@@ -172,7 +173,7 @@ export default function Flashcard({
       </div>
 
       {/* Tags: a card can hold several of these at once */}
-      <div className="flex flex-wrap gap-1 sm:gap-1.5 mt-3 justify-center" role="group" aria-label="Tags for this card">
+      <div className="flex flex-wrap gap-1 sm:gap-1.5 mt-3 justify-center" role="group" aria-label="Tags for this card" data-tour="tags">
         {tags.map((tag, index) => {
           const isActive = Array.isArray(card.statuses) && card.statuses.includes(tag.id);
           const { Icon, activeClasses } = BUILT_IN_STYLES[tag.id] || CUSTOM_STYLE;

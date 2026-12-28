@@ -31,6 +31,14 @@
  *                       Example
  *                       (exampleMeaning left blank — only 3 lines/card)
  *
+ *  - "smart…"           Flexible layouts that cope with mixed lists; see
+ *                       smartParser.js.
+ *
+ * OPTIONS FOR ANY FORMAT
+ * -----------------------
+ *  - swap: the list has the meaning first
+ *  - category: where words go that aren't under a category name
+ *
  * CUSTOM REGEX MODE
  * ------------------
  * Power users can supply their own regular expression with named
@@ -44,32 +52,96 @@
  */
 
 import { parseVocabularyText as parseNumberedFormat } from "./textParser.js";
+import { parseSmart } from "./smartParser.js";
 
+/**
+ * What the Presets tab shows. `sample` doubles as the paste box's
+ * placeholder. The ones with a `layout` are the flexible ones: they go
+ * through smartParser.js and accept a `separator` ("auto" by default).
+ */
 export const PRESETS = [
   {
-    id: "numbered",
-    label: '21. Word Meaning  /  Example. Translation.',
-    description: "The original numbered format: number, word, meaning on one line; example + translation on the next.",
+    id: "smart",
+    layout: "auto",
+    label: "Any list",
+    description: "Works each line out by itself. Try this first.",
+    sample: `Fruits
+1. elma - apple
+2. armut = pear
+Colors
+mavi (blue)`,
   },
   {
-    id: "quoted-space",
-    label: '"Word" "Meaning"',
-    description: 'Word and meaning each wrapped in quotes, separated by a space. Example line uses the same shape.',
+    id: "smart-pair",
+    layout: "pair",
+    label: "Word - Meaning",
+    description: "One word per line.",
+    sample: `elma - apple
+armut - pear
+üzüm - grape`,
   },
   {
-    id: "colon",
-    label: "Word : Meaning",
-    description: "Word and meaning separated by a colon. Example line uses the same shape.",
+    id: "smart-example",
+    layout: "example",
+    label: "Word - Meaning + example",
+    description: "An example sentence under any word that has one.",
+    sample: `elma - apple
+Elma kırmızı. The apple is red.
+armut - pear`,
   },
   {
-    id: "space-pair",
-    label: "Word Meaning",
-    description: "Word and meaning separated by whitespace, no numbering or punctuation required.",
+    id: "smart-columns",
+    layout: "columns",
+    label: "Table or spreadsheet",
+    description: "Copied from Excel or Sheets, or a CSV: word, meaning, example.",
+    sample: `elma, apple, Elma kırmızı.
+armut, pear, Armut tatlı.`,
+  },
+  {
+    id: "smart-lines",
+    layout: "lines",
+    label: "Word, then meaning below",
+    description: "Two lines for each word.",
+    sample: `elma
+apple
+armut
+pear`,
   },
   {
     id: "three-line",
-    label: "Word / Meaning / Example (3 lines each)",
-    description: "Word on its own line, meaning on the next line, example sentence on the third line.",
+    label: "Word, meaning, example below",
+    description: "Three lines for each word.",
+    sample: `elma
+apple
+Elma kırmızı.`,
+  },
+  {
+    id: "numbered",
+    label: "Numbered, with examples",
+    description: "21. Word Meaning, then the example.",
+    sample: `21. Evet Yes
+Evet, biliyorum. Yes, I know.`,
+  },
+  {
+    id: "quoted-space",
+    label: "In quotes",
+    description: "Good when words have spaces in them.",
+    sample: `"iyi akşamlar" "good evening"
+"İyi akşamlar!" "Good evening!"`,
+  },
+  {
+    id: "colon",
+    label: "Word : Meaning, example always",
+    description: "Every word has an example line, also with a colon.",
+    sample: `Evet : Yes
+Evet, biliyorum. : Yes, I know.`,
+  },
+  {
+    id: "space-pair",
+    label: "Word Meaning, example always",
+    description: "Only a space between; every word has an example line.",
+    sample: `Evet Yes
+Evet, biliyorum. Yes, I know.`,
   },
 ];
 
@@ -372,7 +444,8 @@ export function parseWithCustomRegex(rawText, pattern, flags) {
  * profile object, returns the parsed card array.
  *
  * @param {string} rawText
- * @param {{mode: 'preset'|'regex', preset?: string, pattern?: string, flags?: string}} profile
+ * @param {{mode: 'preset'|'regex', preset?: string, separator?: string, pattern?: string,
+ *   flags?: string, swap?: boolean, category?: string}} profile
  */
 export function parseWithProfile(rawText, profile) {
   if (!rawText || rawText.trim().length === 0) {
@@ -401,9 +474,14 @@ export function parseWithProfile(rawText, profile) {
         cards = parseThreeLine(rawText);
         break;
       case "numbered":
-      default:
         cards = parseNumberedFormat(rawText);
         break;
+      default: {
+        const layout = PRESETS.find((p) => p.id === profile.preset)?.layout;
+        cards = layout
+          ? parseSmart(rawText, { layout, separator: profile.separator }).map((c) => ({ id: nextId(), ...c }))
+          : parseNumberedFormat(rawText);
+      }
     }
   }
 
@@ -413,5 +491,18 @@ export function parseWithProfile(rawText, profile) {
     );
   }
 
-  return cards;
+  return cards.map((card) => {
+    const next = { ...card };
+    if (profile.category && card.category === "Uncategorized") next.category = profile.category;
+    if (profile.swap) {
+      next.word = card.meaning;
+      next.meaning = card.word;
+      // An example with no translation stays the example.
+      if (card.exampleMeaning) {
+        next.example = card.exampleMeaning;
+        next.exampleMeaning = card.example;
+      }
+    }
+    return next;
+  });
 }
