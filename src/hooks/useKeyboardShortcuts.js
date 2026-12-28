@@ -7,6 +7,7 @@
  *   ArrowRight      -> next card
  *   ArrowLeft       -> previous card
  *   1 – 9           -> toggle the Nth tag on the current card
+ *   G / L           -> grade a flipped card: "Got it" / "Still learning"
  *   P               -> pronounce the current word (when audio is on)
  *
  * Guards against firing while the user is typing in any text input,
@@ -21,6 +22,7 @@
  */
 
 import { useEffect } from "react";
+import { hasOpenOverlay } from "./useDismiss";
 
 const TYPING_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 
@@ -37,6 +39,7 @@ export function useKeyboardShortcuts({
   onPrevious,
   onToggleTagAt,
   onSpeak,
+  onGrade,
   enabled = true,
 }) {
   useEffect(() => {
@@ -44,6 +47,8 @@ export function useKeyboardShortcuts({
 
     const handleKeyDown = (event) => {
       if (isTypingTarget(event.target)) return;
+      // A sheet or drawer is on top; keys belong to it.
+      if (hasOpenOverlay()) return;
       // Leave browser/OS shortcuts (Ctrl+1 to switch tabs, etc.) alone.
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       // Enter/Space on a focused button should press that button, not
@@ -67,6 +72,14 @@ export function useKeyboardShortcuts({
           event.preventDefault();
           onPrevious();
           break;
+        case "g":
+        case "G":
+          onGrade?.(true);
+          break;
+        case "l":
+        case "L":
+          onGrade?.(false);
+          break;
         case "p":
         case "P":
           if (onSpeak) {
@@ -85,5 +98,5 @@ export function useKeyboardShortcuts({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onFlip, onNext, onPrevious, onToggleTagAt, onSpeak, enabled]);
+  }, [onFlip, onNext, onPrevious, onToggleTagAt, onSpeak, onGrade, enabled]);
 }

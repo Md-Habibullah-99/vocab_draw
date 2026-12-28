@@ -3,8 +3,6 @@
  * --------------
  * The interactive index-card component. Visual signature:
  *  - Proportioned and colored like a physical 3x5 index card.
- *  - A die-cut notch in the top-right corner (pure CSS, via a clipped
- *    pseudo-corner) — a small detail that sells the "real card" feel.
  *  - Clicking ANYWHERE on the card boundary performs a 3D flip
  *    (rotateY) between the word side and the meaning side, rather than
  *    a simple fade — this is the app's signature interaction.
@@ -29,7 +27,8 @@
  *  - direction: "next" | "previous" — which side the card slides in from
  *  - dragOffset: px the card is being dragged by a swipe (0 when idle)
  *  - canSpeak / onSpeak: show a pronounce button (audio setting on + API available)
- *  - showShortcutHints: show 1–9 key hints on the tag buttons (desktop)
+ *  - onEdit: () => void, opens the word editor for this card
+ *  - emptyState: rendered instead when there is no card
  */
 
 import React from "react";
@@ -40,7 +39,7 @@ import {
   Sparkles,
   Tag as TagIcon,
   Volume2,
-  Layers,
+  Pencil,
 } from "lucide-react";
 
 // Visual treatment for the four built-in tags. Custom tags fall back to
@@ -50,10 +49,12 @@ const BUILT_IN_STYLES = {
     Icon: TriangleAlert,
     activeClasses: "bg-accent text-paper border-accent",
   },
-  easy: { Icon: Sparkles, activeClasses: "bg-sage text-paper border-sage" },
+  easy: { Icon: Sparkles, activeClasses: "bg-teal text-paper border-teal" },
   favorite: { Icon: Heart, activeClasses: "bg-brass text-paper border-brass" },
-  done: { Icon: CircleCheck, activeClasses: "bg-ink text-paper border-ink" },
+  done: { Icon: CircleCheck, activeClasses: "bg-sage text-paper border-sage" },
 };
+
+const CUSTOM_STYLE = { Icon: TagIcon, activeClasses: "bg-ink text-paper border-ink" };
 
 export default function Flashcard({
   card,
@@ -66,19 +67,10 @@ export default function Flashcard({
   dragOffset = 0,
   canSpeak = false,
   onSpeak,
-  showShortcutHints = false,
-  emptyAction,
+  onEdit,
+  emptyState = null,
 }) {
-  if (!card) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-2 h-72 sm:h-80 border-2 border-dashed border-rule rounded-sm text-ink/55 font-body px-6 text-center">
-        <Layers size={28} className="text-ink/25 mb-1" />
-        <p className="text-lg text-ink/70">No cards in this view</p>
-        <p className="text-sm">Tag some cards, or pick another deck.</p>
-        {emptyAction}
-      </div>
-    );
-  }
+  if (!card) return emptyState;
 
   const front = reverseMode
     ? { label: "Meaning", text: card.meaning }
@@ -93,12 +85,10 @@ export default function Flashcard({
   const isDragging = dragOffset !== 0;
 
   return (
-    <div className="flex flex-col items-center w-full">
-      {/* Catalog-style label above the card: category + pronounce button */}
-      <div className="w-full flex items-center justify-between gap-2 mb-2 min-h-[28px]">
-        <span className="font-mono text-[11px] tracking-widest text-ink/45 uppercase truncate">
-          {card.category}
-        </span>
+    <div className="flex-1 flex flex-col items-center justify-center w-full">
+      {/* Above the card: its category, plus Listen and Edit */}
+      <div className="w-full flex items-center gap-1 mb-1">
+        <span className="flex-1 eyebrow truncate">{card.category}</span>
         {canSpeak && (
           <button
             type="button"
@@ -106,16 +96,18 @@ export default function Flashcard({
             disabled={!speakAvailable}
             aria-label={`Pronounce ${speakAvailable ? card.word : "word"}`}
             title={speakAvailable ? "Pronounce (P)" : "Flip the card to hear the word"}
-            className="flex items-center gap-1.5 px-2 py-1 rounded-sm text-ink/55 hover:text-accent hover:bg-accent/10 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-ink/55 transition-colors text-xs"
+            className="icon-btn"
           >
-            <Volume2 size={15} />
-            <span className="hidden sm:inline">Listen</span>
+            <Volume2 size={18} />
           </button>
         )}
+        <button type="button" onClick={onEdit} aria-label="Edit this word" title="Edit word" className="icon-btn">
+          <Pencil size={16} />
+        </button>
       </div>
 
       <div
-        className="w-full"
+        className="relative w-full flex-1 min-h-[12rem] max-h-[23rem]"
         style={{
           transform: isDragging
             ? `translateX(${dragOffset}px) rotate(${dragOffset / 40}deg)`
@@ -126,15 +118,18 @@ export default function Flashcard({
       >
         {/* key=card.id remounts this wrapper on every card change, which
             replays the slide-in animation from the direction we moved. */}
-        <div key={card.id} className={direction === "previous" ? "card-enter-prev" : "card-enter-next"}>
-          <div className="flip-perspective w-full">
+        <div
+          key={card.id}
+          className={`absolute inset-0 ${direction === "previous" ? "card-enter-prev" : "card-enter-next"}`}
+        >
+          <div className="flip-perspective w-full h-full">
             <button
               type="button"
               data-flashcard
               onClick={onToggleReveal}
               aria-pressed={isRevealed}
               aria-label={isRevealed ? `${back.label}: ${back.text}. Tap to hide.` : `${front.label}: ${front.text}. Tap to reveal.`}
-              className={`flip-card relative w-full h-72 sm:h-80 cursor-pointer text-left select-none ${
+              className={`flip-card relative block w-full h-full cursor-pointer text-left select-none ${
                 isRevealed ? "is-flipped" : ""
               }`}
             >
@@ -147,9 +142,6 @@ export default function Flashcard({
                   )}`}
                 >
                   {front.text}
-                </span>
-                <span className="absolute bottom-4 inset-x-0 text-center font-mono text-[10px] uppercase tracking-widest text-ink/35">
-                  Tap to reveal
                 </span>
               </CardFace>
 
@@ -164,12 +156,12 @@ export default function Flashcard({
                   {back.text}
                 </span>
                 {card.example && (
-                  <p className="font-body text-sm text-ink/80 mt-4 italic max-w-sm text-center break-words">
+                  <p className="font-body text-[15px] text-ink/85 mt-4 italic max-w-sm text-center break-words">
                     &ldquo;{card.example}&rdquo;
                   </p>
                 )}
                 {card.exampleMeaning && (
-                  <p className="font-body text-sm text-ink/50 mt-1 max-w-sm text-center break-words">
+                  <p className="font-body text-sm text-ink/65 mt-1 max-w-sm text-center break-words">
                     {card.exampleMeaning}
                   </p>
                 )}
@@ -179,42 +171,26 @@ export default function Flashcard({
         </div>
       </div>
 
-      {/* Tag marking row — a card can hold several of these at once */}
-      <div className="flex flex-wrap gap-2 mt-5 justify-center" role="group" aria-label="Tags for this card">
+      {/* Tags: a card can hold several of these at once */}
+      <div className="flex flex-wrap gap-1 sm:gap-1.5 mt-3 justify-center" role="group" aria-label="Tags for this card">
         {tags.map((tag, index) => {
-          const isActive =
-            Array.isArray(card.statuses) && card.statuses.includes(tag.id);
-          const style = BUILT_IN_STYLES[tag.id];
-          const Icon = style ? style.Icon : TagIcon;
-          const activeClasses = style
-            ? style.activeClasses
-            : "bg-teal text-paper border-teal";
-          const shortcut = index < 9 ? String(index + 1) : null;
+          const isActive = Array.isArray(card.statuses) && card.statuses.includes(tag.id);
+          const { Icon, activeClasses } = BUILT_IN_STYLES[tag.id] || CUSTOM_STYLE;
+          const shortcut = index < 9 ? String(index + 1) : undefined;
           return (
             <button
               key={tag.id}
               type="button"
               onClick={() => onToggleTag(tag.id)}
               aria-pressed={isActive}
-              aria-keyshortcuts={shortcut || undefined}
+              aria-keyshortcuts={shortcut}
               title={shortcut ? `${tag.label} (${shortcut})` : tag.label}
-              className={`flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-sm border font-body text-sm transition-all active:scale-95 ${
-                isActive
-                  ? activeClasses
-                  : "bg-paper text-ink/70 border-rule hover:border-ink/40"
+              className={`flex items-center gap-1 sm:gap-1.5 min-h-[40px] px-2.5 sm:px-3 rounded-full border font-body text-xs sm:text-[13px] transition active:scale-95 ${
+                isActive ? activeClasses : "bg-surface text-ink/75 border-rule hover:border-ink/40"
               }`}
             >
               <Icon size={14} />
               {tag.label}
-              {showShortcutHints && shortcut && (
-                <kbd
-                  className={`hidden lg:inline-block ml-0.5 font-mono text-[10px] leading-none px-1 py-0.5 rounded-[2px] border ${
-                    isActive ? "border-paper/40 text-paper/80" : "border-rule text-ink/40"
-                  }`}
-                >
-                  {shortcut}
-                </kbd>
-              )}
             </button>
           );
         })}
@@ -226,60 +202,48 @@ export default function Flashcard({
 /**
  * Picks a font size from the text's length so long meanings or
  * phrases shrink to fit the fixed-height card instead of spilling out.
+ * leading-snug leaves room for tall scripts (Bengali marks, "İ", "Ğ").
  */
 function fitTextClass(text = "", base = "lg") {
   const len = String(text).length;
   if (base === "lg") {
-    if (len <= 12) return "text-4xl sm:text-5xl";
-    if (len <= 24) return "text-3xl sm:text-4xl";
-    if (len <= 48) return "text-2xl sm:text-3xl";
-    if (len <= 90) return "text-xl sm:text-2xl";
+    if (len <= 12) return "text-4xl sm:text-5xl leading-snug sm:leading-snug";
+    if (len <= 24) return "text-3xl sm:text-4xl leading-snug sm:leading-snug";
+    if (len <= 48) return "text-2xl sm:text-3xl leading-snug sm:leading-snug";
+    if (len <= 90) return "text-xl sm:text-2xl leading-snug sm:leading-snug";
     return "text-lg";
   }
-  if (len <= 24) return "text-2xl sm:text-3xl";
-  if (len <= 48) return "text-xl sm:text-2xl";
-  if (len <= 90) return "text-lg sm:text-xl";
+  if (len <= 24) return "text-2xl sm:text-3xl leading-snug sm:leading-snug";
+  if (len <= 48) return "text-xl sm:text-2xl leading-snug sm:leading-snug";
+  if (len <= 90) return "text-lg sm:text-xl leading-snug sm:leading-snug";
   return "text-base";
 }
 
 /**
- * One side of the index card: paper, die-cut notch, and a header strip
- * above a single accent rule (like the red line on a real 3x5 card).
+ * One side of the index card: a header strip
+ * above a single accent rule, like the red line on a real 3x5 card.
  * The content sits below the rule, so lines never run through the text.
  */
 function CardFace({ back = false, active, headerLabel, headerText, children }) {
   return (
     <div
-      className={`flip-face ${back ? "flip-face-back" : ""} absolute inset-0 bg-paper border border-rule rounded-sm shadow-[0_2px_0_0_rgba(43,38,34,0.08),0_12px_24px_-12px_rgba(43,38,34,0.18)] flex flex-col ${
+      className={`flip-face ${back ? "flip-face-back" : ""} absolute inset-0 bg-surface border border-rule rounded-card shadow-card flex flex-col overflow-hidden ${
         active ? "flip-face-active" : ""
       }`}
     >
-      <CornerNotch />
-      <div className="flex items-baseline gap-3 px-5 pt-3 pb-2 border-b border-accent/30 min-h-[40px] pr-8">
-        <span className="font-mono text-[10px] uppercase tracking-widest text-ink/40 flex-shrink-0">
+      <div className="flex items-center gap-3 px-5 py-2 border-b border-accent/30 min-h-[44px]">
+        <span className="eyebrow flex-shrink-0">
           {headerLabel}
         </span>
         {headerText && (
-          <span className="font-display text-sm text-ink/60 truncate">{headerText}</span>
+          <span className="font-display text-[15px] text-ink/75 truncate">{headerText}</span>
         )}
       </div>
-      <div className="relative flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center px-6 py-4">
-        {children}
+      <div className="relative flex-1 min-h-0 overflow-y-auto flex flex-col px-6 py-4">
+        {/* my-auto rather than justify-center: long content then scrolls
+            from its first line instead of being cut off at the top. */}
+        <div className="my-auto flex flex-col items-center">{children}</div>
       </div>
     </div>
-  );
-}
-
-/** Decorative die-cut notch in the top-right corner — the card's signature detail. */
-function CornerNotch() {
-  return (
-    <div
-      aria-hidden="true"
-      className="absolute top-0 right-0 w-5 h-5 bg-[#F6F1E7]"
-      style={{
-        clipPath: "polygon(100% 0, 0 0, 100% 100%)",
-        boxShadow: "inset 1px -1px 0 0 rgba(43,38,34,0.15)",
-      }}
-    />
   );
 }

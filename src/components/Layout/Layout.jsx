@@ -25,7 +25,7 @@
  * title and Settings.
  *  - isSettingsOpen / onOpenSettings / onCloseSettings
  *  - settings, onUpdateSetting, onResetData, cards, categories, tags,
- *    history, onClearHistory, onUpdateCard, onRestoreBackup: forwarded
+ *    history, onClearHistory, onOpenCard, onRestoreBackup: forwarded
  *    straight through to SettingsPanel
  *  - showDuplicateReview, pendingImport, onConfirmDuplicateReview,
  *    onCancelDuplicateReview: forwarded to DuplicateReviewPanel
@@ -57,7 +57,7 @@ export default function Layout({
   tags,
   history,
   onClearHistory,
-  onUpdateCard,
+  onOpenCard,
   onRestoreBackup,
   showDuplicateReview,
   pendingImport,
@@ -68,16 +68,14 @@ export default function Layout({
   const items = NAV_ITEMS.filter((item) => !item.needsCards || hasCards);
 
   return (
-    <div className="paper-texture min-h-screen md:h-screen md:overflow-hidden flex flex-col font-body">
+    <div className="app-shell paper-texture overflow-hidden flex flex-col font-body">
       {/* Top bar */}
-      <header className="sticky top-0 z-20 md:static flex items-center justify-between gap-3 px-4 sm:px-5 h-14 box-content pt-safe border-b border-rule bg-paper/95 backdrop-blur supports-[backdrop-filter]:bg-paper/85">
+      <header className="flex-shrink-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-5 h-14 box-content pt-safe border-b border-rule bg-paper">
         {/* basename="/vocab_draw" on the router means "/" here always
             resolves to "/vocab_draw" in the actual URL bar. */}
         <Link to="/" className="flex items-center gap-2 min-w-0">
           <Library size={18} className="text-accent flex-shrink-0" strokeWidth={2.2} />
-          <span className="font-display font-semibold text-lg text-ink truncate">
-            Vocabulary Drawer
-          </span>
+          <span className="font-display font-semibold text-lg text-ink truncate">Vocabulary Drawer</span>
         </Link>
 
         <div className="flex items-center gap-1.5">
@@ -89,10 +87,8 @@ export default function Layout({
                   to={to}
                   end={end}
                   className={({ isActive }) =>
-                    `flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-sm transition-colors ${
-                      isActive
-                        ? "bg-ink text-paper"
-                        : "text-ink/70 hover:bg-ink/[0.05] hover:text-ink"
+                    `flex items-center gap-1.5 px-3.5 h-9 rounded-full text-sm transition-colors ${
+                      isActive ? "bg-ink text-paper" : "text-ink/70 hover:bg-ink/[0.05] hover:text-ink"
                     }`
                   }
                 >
@@ -107,9 +103,9 @@ export default function Layout({
             onClick={onOpenSettings}
             aria-label="Open settings"
             title="Settings"
-            className="p-2 rounded-sm border border-rule text-ink/70 hover:border-ink/40 transition-colors"
+            className="icon-btn -mr-2"
           >
-            <SettingsIcon size={16} />
+            <SettingsIcon size={19} />
           </button>
         </div>
       </header>
@@ -119,16 +115,12 @@ export default function Layout({
           otherwise cancelling the review would wipe whatever text/format
           the learner had set up in the ImportPanel form, forcing them to
           redo it. */}
-      <div
-        className={`flex flex-1 min-h-0 flex-col pb-[calc(4rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] md:pb-0 ${
-          showDuplicateReview ? "hidden" : ""
-        }`}
-      >
+      <div className={`flex flex-1 min-h-0 flex-col ${showDuplicateReview ? "hidden" : ""}`}>
         <Outlet />
       </div>
 
       {showDuplicateReview && (
-        <main className="flex-1">
+        <main className="flex-1 min-h-0 overflow-y-auto">
           <DuplicateReviewPanel
             duplicates={pendingImport.duplicates}
             uniqueCount={pendingImport.unique.length}
@@ -142,7 +134,7 @@ export default function Layout({
       {showNav && (
         <nav
           aria-label="Main"
-          className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-paper/95 backdrop-blur border-t border-rule pb-safe"
+          className="md:hidden flex-shrink-0 z-20 bg-surface border-t border-rule pb-safe"
         >
           <div className="flex">
             {items.map(({ to, label, Icon, end }) => (
@@ -151,8 +143,8 @@ export default function Layout({
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `flex-1 flex flex-col items-center justify-center gap-0.5 h-16 text-[11px] transition-colors ${
-                    isActive ? "text-accent" : "text-ink/55"
+                  `flex-1 flex flex-col items-center justify-center gap-0.5 h-[60px] text-[11px] font-medium transition-colors ${
+                    isActive ? "text-accent" : "text-ink/65"
                   }`
                 }
               >
@@ -160,7 +152,7 @@ export default function Layout({
                   <>
                     <span
                       className={`flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
-                        isActive ? "bg-accent/10" : ""
+                        isActive ? "bg-accent/15" : ""
                       }`}
                     >
                       <Icon size={18} strokeWidth={isActive ? 2.4 : 2} />
@@ -185,7 +177,7 @@ export default function Layout({
         tags={tags}
         history={history}
         onClearHistory={onClearHistory}
-        onUpdateCard={onUpdateCard}
+        onOpenCard={onOpenCard}
         onRestoreBackup={onRestoreBackup}
       />
     </div>

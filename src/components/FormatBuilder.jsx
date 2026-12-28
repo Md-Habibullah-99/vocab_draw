@@ -279,11 +279,11 @@ export default function FormatBuilder({ onPatternChange }) {
 
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[11px] text-ink/40 uppercase tracking-wide">Your format</span>
+          <span className="text-xs font-medium text-ink/65">Your format</span>
           <button
             type="button"
             onClick={handleClear}
-            className="flex items-center gap-1 text-[11px] text-ink/40 hover:text-accent transition-colors"
+            className="flex items-center gap-1 text-[11px] text-ink/65 hover:text-accent transition-colors"
           >
             <RotateCcw size={11} />
             Clear
@@ -291,7 +291,7 @@ export default function FormatBuilder({ onPatternChange }) {
         </div>
         <div className="relative">
           {isEmpty && (
-            <div className="pointer-events-none absolute inset-0 px-3 py-2 font-mono text-xs text-ink/30">
+            <div className="pointer-events-none absolute inset-0 px-3 py-2 font-mono text-xs text-ink/65">
               Drop or click chips here, e.g. [word] : [meaning]
             </div>
           )}

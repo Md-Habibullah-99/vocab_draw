@@ -1,50 +1,69 @@
 /**
  * speech.js
  * ----------
- * Thin wrapper around the browser's built-in Web Speech API
- * (speechSynthesis), used for the "Audio pronunciation" setting. No
- * network calls and no extra dependency — voices come from the OS /
- * browser. Everything here fails silently when the API is missing
- * (older browsers, some Android WebViews), and callers check
- * `isSpeechSupported()` before showing any speak button.
+ * Text-to-speech for the "Audio pronunciation" setting, using the
+ * device's own voices: the Web Speech API in browsers, and Android's
+ * text-to-speech engine in the app (Android's WebView has no Web Speech
+ * API). Callers check isSpeechSupported() before showing a speak button.
  */
+import { TextToSpeech } from "@capacitor-community/text-to-speech";
+import { isNative } from "./native";
 
 export function isSpeechSupported() {
-  return typeof window !== "undefined" && "speechSynthesis" in window;
+  return isNative || (typeof window !== "undefined" && "speechSynthesis" in window);
 }
 
-/**
- * Returns the list of languages the installed voices cover, as
- * [{ lang: "tr-TR", label: "Türkçe (tr-TR)" }], de-duplicated and sorted.
- * Voices load asynchronously in Chrome, so callers should re-query on
- * the `voiceschanged` event (see useVoiceLanguages below).
- */
-export function getVoiceLanguages() {
-  if (!isSpeechSupported()) return [];
-  const seen = new Map();
-  for (const voice of window.speechSynthesis.getVoices()) {
-    if (!voice.lang || seen.has(voice.lang)) continue;
-    let label = voice.lang;
-    try {
-      const name = new Intl.DisplayNames([navigator.language || "en"], { type: "language" }).of(
-        voice.lang
-      );
-      if (name) label = `${name} (${voice.lang})`;
-    } catch {
-      // Intl.DisplayNames unsupported or bad tag — fall back to the raw code.
-    }
-    seen.set(voice.lang, { lang: voice.lang, label });
+function languageLabel(lang) {
+  try {
+    const name = new Intl.DisplayNames([navigator.language || "en"], { type: "language" }).of(lang);
+    if (name) return `${name} (${lang})`;
+  } catch {
+    // Intl.DisplayNames unsupported or bad tag: fall back to the raw code.
   }
-  return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label));
+  return lang;
+}
+
+/** Languages the installed voices cover: [{ lang: "tr-TR", label: "Turkish (tr-TR)" }], sorted. */
+export async function getVoiceLanguages() {
+  if (!isSpeechSupported()) return [];
+  let langs;
+  try {
+    langs = isNative
+      ? (await TextToSpeech.getSupportedLanguages()).languages
+      : window.speechSynthesis.getVoices().map((v) => v.lang);
+  } catch {
+    return [];
+  }
+  return [...new Set(langs.filter(Boolean))]
+    .map((lang) => ({ lang, label: languageLabel(lang) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** Browsers load voices late; calls back when the list changes. */
+export function onVoicesChanged(callback) {
+  if (isNative || !isSpeechSupported()) return () => {};
+  window.speechSynthesis.addEventListener("voiceschanged", callback);
+  return () => window.speechSynthesis.removeEventListener("voiceschanged", callback);
 }
 
 /**
- * Speaks `text` aloud, cancelling anything already playing so rapid
- * taps don't queue up. `lang` is a BCP-47 tag (e.g. "tr-TR"); empty
- * means the browser's default voice.
+ * Speaks `text`, cutting off anything already playing so quick taps
+ * don't queue up. `lang` is a BCP-47 tag; empty means the device default.
+ * Resolves to false if the device has no working voice for it.
  */
-export function speak(text, lang = "") {
-  if (!isSpeechSupported() || !text) return;
+export async function speak(text, lang = "") {
+  if (!isSpeechSupported() || !text) return false;
+
+  if (isNative) {
+    try {
+      await TextToSpeech.stop();
+      await TextToSpeech.speak({ text, lang: lang || navigator.language || "en-US", rate: 0.9 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   const synth = window.speechSynthesis;
   synth.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
@@ -55,4 +74,5 @@ export function speak(text, lang = "") {
   }
   utterance.rate = 0.9;
   synth.speak(utterance);
+  return true;
 }

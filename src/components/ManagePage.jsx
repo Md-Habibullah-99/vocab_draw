@@ -1,405 +1,345 @@
 /**
  * ManagePage.jsx
  * ---------------
- * Dedicated "/manage" route: a dashboard for adding words and
- * reorganizing the deck, combining things that used to be spread
- * across (or entirely missing from) Settings and the Sidebar:
+ * The "/manage" route: every word, grouped by category.
  *
- *  1. AddWordForm — English word / meaning / example sentence / example
- *     meaning (+ category) inputs, wired to the new addCard action.
- *  2. Per-card drag-and-drop between categories — drag a WordCard out
- *     of one category section and drop it on another; that ONE card's
- *     `category` field updates immediately (moveCardToCategory).
- *  3. Category-level drag-and-drop merging — dragging a category
- *     SECTION HEADER onto another still does the existing "merge every
- *     word from A into B" behavior from Sidebar.jsx, reusing the exact
- *     same hook + confirmation modal so both places behave identically.
- *  4. Collapsible category sections — each category is an accordion:
- *     collapsed by default (keeps the page scannable with many
- *     categories), toggled open by clicking its header, with a chevron
- *     that rotates to reflect state. While the learner is filtering
- *     via the search box, matching sections auto-expand so results
- *     are never hidden behind a collapsed header.
- *  5. A three-dot menu on each category header for Rename and Delete:
- *      - Rename turns the header into an inline input (Save/Cancel).
- *        Implemented as onMergeCategory(oldName, newName) — renaming
- *        IS a merge into a brand-new name, see categoryTree.js.
- *      - Delete opens DeleteCategoryModal, which requires the learner
- *        to explicitly choose between moving the category's words into
- *        "General" (a merge, same mechanism as rename) or deleting
- *        them permanently (onDeleteCategoryCards) — never both
- *        silently, and never without this confirmation step.
- *
- * These two kinds of drag (single card vs whole category) both end on
- * the same section elements, so they're disambiguated by local state:
- * a card-drag in progress (`draggingCardId`) takes priority over the
- * category-merge hook's drag state when deciding what a drop means.
- *
- * Props:
- *  - cards: full card array
- *  - onAddCard: (cardData) => void
- *  - onUpdateCard: (cardId, updates) => void
- *  - onMoveCardToCategory: (cardId, newCategory) => void
- *  - onCopyCard: (cardId, newCategory) => void — duplicates a card into
- *    another category; see WordCard.jsx's "Copy" menu item
- *  - onMergeCategory: (fromCategory, toCategory) => void
- *  - onDeleteCategoryCards: (category) => void
- *  - onDeleteCard: (cardId) => void
+ *  - Tap a word to edit, move, duplicate or delete it (WordEditorSheet,
+ *    owned by App.jsx).
+ *  - Tap a category to open or close it; its menu adds a word to it,
+ *    renames it, or deletes it. Renaming to an existing category's name
+ *    merges the two (see categoryTree.js).
+ *  - With a mouse, words can be dragged between categories, and a
+ *    category header can be dropped onto another to merge them
+ *    (useCategoryMergeDrag, shared with the Sidebar). Both kinds of drag
+ *    end on the same section elements; a card drag in progress
+ *    (`draggingCardId`) takes priority when deciding what a drop means.
+ *  - While searching, matching sections are forced open.
  */
-import React, { useState, useMemo } from "react";
-import {
-  Search,
-  FolderInput,
-  ChevronRight,
-  MoreVertical,
-  Pencil,
-  Trash2,
-  Check,
-  X,
-} from "lucide-react";
-import WordCard from "./WordCard";
-import AddWordForm from "./AddWordForm";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { Check, ChevronRight, MoreVertical, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import MergeConfirmModal from "./MergeConfirmModal";
 import DeleteCategoryModal from "./DeleteCategoryModal";
 import { useCategoryMergeDrag } from "../hooks/useCategoryMergeDrag";
+import { useDismiss } from "../hooks/useDismiss";
 import { getCategoryList, getCardsForCategory, ALL_WORDS_CATEGORY } from "../utils/categoryTree";
+
+// Long categories render in steps so opening one with thousands of words stays quick.
+const PAGE_SIZE = 100;
+
+const TAG_DOTS = {
+  difficult: "bg-accent",
+  easy: "bg-teal",
+  favorite: "bg-brass",
+  done: "bg-sage",
+};
 
 export default function ManagePage({
   cards,
-  onAddCard,
-  onUpdateCard,
+  tags,
+  onAddWord,
+  onEditCard,
   onMoveCardToCategory,
-  onCopyCard,
   onMergeCategory,
   onDeleteCategoryCards,
-  onDeleteCard,
 }) {
   const [query, setQuery] = useState("");
   const [draggingCardId, setDraggingCardId] = useState(null);
   const [cardDragOverCategory, setCardDragOverCategory] = useState(null);
-
-  // Accordion state: which category sections are expanded. Categories
-  // start absent from this map (=> collapsed) so a brand-new/renamed
-  // category simply defaults closed, same as everything else.
   const [expandedCategories, setExpandedCategories] = useState({});
-
-  // Three-dot menu + rename/delete flow state.
-  const [categoryMenuOpenFor, setCategoryMenuOpenFor] = useState(null);
+  const [visibleCounts, setVisibleCounts] = useState({});
+  const [menuOpenFor, setMenuOpenFor] = useState(null);
   const [renamingCategory, setRenamingCategory] = useState(null);
   const [renameValue, setRenameValue] = useState("");
   const [pendingDelete, setPendingDelete] = useState(null); // { category, wordCount } | null
 
-  // Real categories only — "All Words" is a pseudo-category (every
-  // card at once), it isn't something a word can be filed under or a
-  // section that should appear on this page.
   const categories = useMemo(
     () => getCategoryList(cards).filter((c) => c !== ALL_WORDS_CATEGORY),
     [cards]
   );
-
   const categoryMerge = useCategoryMergeDrag(onMergeCategory);
 
-  const isFiltering = query.trim().length > 0;
-
-  const filteredCards = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return cards;
+  const search = useDeferredValue(query.trim().toLowerCase());
+  const matches = useMemo(() => {
+    if (!search) return cards;
     return cards.filter((card) =>
-      [card.word, card.meaning, card.example, card.exampleMeaning, card.category]
-        .filter(Boolean)
-        .some((field) => field.toLowerCase().includes(q))
+      [card.word, card.meaning, card.example, card.exampleMeaning, card.category].some((field) =>
+        field?.toLowerCase().includes(search)
+      )
     );
-  }, [cards, query]);
+  }, [cards, search]);
 
-  // ---- Accordion ---------------------------------------------------------
+  useDismiss(!!menuOpenFor, () => setMenuOpenFor(null));
+  useEffect(() => {
+    if (!menuOpenFor) return undefined;
+    const close = (event) => {
+      if (!event.target.closest?.("[data-category-menu]")) setMenuOpenFor(null);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [menuOpenFor]);
 
-  const toggleCategoryExpanded = (category) => {
-    setExpandedCategories((prev) => ({ ...prev, [category]: !prev[category] }));
-  };
-
-  // ---- Rename (three-dot menu) -------------------------------------------
-
-  const startRename = (category) => {
-    setRenamingCategory(category);
-    setRenameValue(category);
-    setCategoryMenuOpenFor(null);
-  };
+  // A lone category has nothing to be told apart from, so it starts open.
+  const isExpanded = (category) => expandedCategories[category] ?? categories.length === 1;
 
   const confirmRename = () => {
-    const trimmed = renameValue.trim();
-    if (renamingCategory && trimmed && trimmed !== renamingCategory) {
-      onMergeCategory(renamingCategory, trimmed);
+    const name = renameValue.trim();
+    if (name && name !== renamingCategory) {
+      onMergeCategory(renamingCategory, name);
+      setExpandedCategories((prev) => ({ ...prev, [name]: isExpanded(renamingCategory) }));
     }
     setRenamingCategory(null);
-    setRenameValue("");
   };
 
-  const cancelRename = () => {
-    setRenamingCategory(null);
-    setRenameValue("");
+  const handleDragOver = (e, category) => {
+    if (!draggingCardId) return categoryMerge.handleDragOver(e, category);
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setCardDragOverCategory(category);
   };
 
-  // ---- Delete (three-dot menu) -------------------------------------------
-
-  const startDelete = (category) => {
-    setPendingDelete({
-      category,
-      wordCount: getCardsForCategory(cards, category).length,
-    });
-    setCategoryMenuOpenFor(null);
+  const handleDragLeave = (category) => {
+    if (!draggingCardId) return categoryMerge.handleDragLeave(category);
+    setCardDragOverCategory((prev) => (prev === category ? null : prev));
   };
 
-  const confirmMergeIntoDefault = () => {
-    if (pendingDelete) onMergeCategory(pendingDelete.category, "General");
-    setPendingDelete(null);
+  const handleDrop = (e, category) => {
+    if (!draggingCardId) return categoryMerge.handleDrop(e, category);
+    e.preventDefault();
+    const card = cards.find((c) => c.id === draggingCardId);
+    if (card && card.category !== category) onMoveCardToCategory(card.id, category);
+    endCardDrag();
   };
 
-  const confirmDeleteWords = () => {
-    if (pendingDelete) onDeleteCategoryCards(pendingDelete.category);
-    setPendingDelete(null);
-  };
-
-  const cancelDelete = () => setPendingDelete(null);
-
-  // ---- Per-card drag handlers ---------------------------------------------
-
-  const handleCardDragStart = (e, cardId) => {
-    setDraggingCardId(cardId);
-    e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData("text/plain", cardId);
-    e.stopPropagation();
-  };
-
-  const handleCardDragEnd = () => {
+  const endCardDrag = () => {
     setDraggingCardId(null);
     setCardDragOverCategory(null);
   };
 
-  // ---- Section-level drop target: disambiguates a card-drag from a
-  // category-header-drag (from useCategoryMergeDrag) and routes the
-  // drop to the right action. ------------------------------------------
-
-  const handleSectionDragOver = (e, category) => {
-    if (draggingCardId) {
-      e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-      setCardDragOverCategory((prev) => (prev === category ? prev : category));
-      return;
-    }
-    categoryMerge.handleDragOver(e, category);
-  };
-
-  const handleSectionDragLeave = (category) => {
-    if (draggingCardId) {
-      setCardDragOverCategory((prev) => (prev === category ? null : prev));
-      return;
-    }
-    categoryMerge.handleDragLeave(category);
-  };
-
-  const handleSectionDrop = (e, category) => {
-    if (draggingCardId) {
-      e.preventDefault();
-      if (category !== cardOwningCategory(cards, draggingCardId)) {
-        onMoveCardToCategory(draggingCardId, category);
-      }
-      setDraggingCardId(null);
-      setCardDragOverCategory(null);
-      return;
-    }
-    categoryMerge.handleDrop(e, category);
-  };
-
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6">
-      <div className="max-w-3xl mx-auto flex flex-col gap-6">
-        <div>
-          <h2 className="font-display font-semibold text-ink text-xl mb-1">
-            Manage vocabulary
-          </h2>
-          <p className="font-body text-sm text-ink/55">
-            Add new words, drag a word onto a different category to move it, or drag a
-            category's header onto another category to merge them. Click a category to
-            expand it, or use its menu to rename or delete it.
-          </p>
-        </div>
-
-        <AddWordForm categories={categories} onAddCard={onAddCard} />
-
-        <div className="relative">
-          <Search
-            size={14}
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink/35 pointer-events-none"
-          />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter words…"
-            className="w-full bg-paper border border-rule rounded-sm pl-8 pr-2.5 py-1.5 text-sm text-ink focus:outline-none focus:border-accent"
-          />
+    <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5">
+      <div className="max-w-3xl mx-auto">
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <div>
+            <h1 className="font-display font-semibold text-ink text-2xl leading-tight">Your words</h1>
+            <p className="text-sm text-ink/65">
+              {cards.length} word{cards.length === 1 ? "" : "s"} in {categories.length} categor
+              {categories.length === 1 ? "y" : "ies"}
+            </p>
+          </div>
+          <button type="button" onClick={() => onAddWord("")} className="btn btn-primary">
+            <Plus size={17} />
+            Add word
+          </button>
         </div>
 
         {cards.length === 0 ? (
-          <p className="text-xs text-ink/40">No words loaded yet.</p>
+          <div className="panel px-6 py-12 text-center">
+            <p className="font-display font-semibold text-lg text-ink">No words yet</p>
+            <p className="text-sm text-ink/65 mt-1">
+              Add one here, or paste a whole list under Add words.
+            </p>
+          </div>
         ) : (
-          <div className="flex flex-col gap-5">
-            {categories.map((category) => {
-              const sectionCards = getCardsForCategory(filteredCards, category);
-              if (isFiltering && sectionCards.length === 0) return null;
-
-              // While filtering, force every matching section open so
-              // results are never hidden behind a collapsed header.
-              const isOpen = isFiltering ? true : !!expandedCategories[category];
-
-              const isCategoryBeingDragged = categoryMerge.draggingCategory === category;
-              const isCategoryDropTarget = categoryMerge.dragOverCategory === category;
-              const isCardDropTarget = cardDragOverCategory === category;
-              const isRenamingThis = renamingCategory === category;
-
-              return (
-                <section
-                  key={category}
-                  onDragOver={(e) => handleSectionDragOver(e, category)}
-                  onDragLeave={() => handleSectionDragLeave(category)}
-                  onDrop={(e) => handleSectionDrop(e, category)}
-                  className={`border border-rule rounded-sm transition-colors ${
-                    isCategoryDropTarget || isCardDropTarget
-                      ? "bg-accent/5 ring-1 ring-accent/40"
-                      : ""
-                  }`}
-                >
-                  <div
-                    draggable={!isRenamingThis}
-                    onDragStart={(e) => categoryMerge.handleDragStart(e, category)}
-                    onDragEnd={categoryMerge.handleDragEnd}
-                    className={`flex items-center gap-1 border-b border-rule ${
-                      isCategoryBeingDragged ? "opacity-40" : ""
-                    }`}
+          <>
+            <div className="sticky -top-5 z-10 -mx-1 px-1 py-2 mb-1 bg-paper">
+              <div className="relative">
+                <Search
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/65 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  inputMode="search"
+                  enterKeyHint="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search your words"
+                  aria-label="Search words"
+                  className="field pl-10 pr-11"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    aria-label="Clear search"
+                    className="icon-btn absolute right-0.5 top-1/2 -translate-y-1/2"
                   >
-                    {isRenamingThis ? (
-                      <div className="flex-1 flex items-center gap-1.5 px-3.5 py-1.5 min-w-0">
-                        <FolderInput size={13} className="text-ink/35 flex-shrink-0" />
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {matches.length === 0 && (
+              <p className="py-10 text-center text-sm text-ink/65">Nothing matches “{query.trim()}”.</p>
+            )}
+
+            <div className="flex flex-col gap-3">
+              {categories.map((category) => {
+                const sectionCards = getCardsForCategory(matches, category);
+                if (sectionCards.length === 0) return null;
+
+                const isOpen = !!search || isExpanded(category);
+                const isRenaming = renamingCategory === category;
+                const isDropTarget =
+                  categoryMerge.dragOverCategory === category || cardDragOverCategory === category;
+                const visible = visibleCounts[category] || PAGE_SIZE;
+
+                return (
+                  <section
+                    key={category}
+                    onDragOver={(e) => handleDragOver(e, category)}
+                    onDragLeave={() => handleDragLeave(category)}
+                    onDrop={(e) => handleDrop(e, category)}
+                    className={`panel ${isDropTarget ? "border-accent ring-2 ring-accent/20" : ""}`}
+                  >
+                    {isRenaming ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          confirmRename();
+                        }}
+                        className="flex items-center gap-1 p-2"
+                      >
                         <input
                           autoFocus
                           type="text"
                           value={renameValue}
                           onChange={(e) => setRenameValue(e.target.value)}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter") confirmRename();
-                            if (e.key === "Escape") cancelRename();
+                            if (e.key === "Escape") setRenamingCategory(null);
                           }}
-                          className="flex-1 min-w-0 bg-paper border border-rule rounded-sm px-2 py-1 text-sm text-ink focus:outline-none focus:border-accent"
+                          aria-label="Category name"
+                          className="field"
                         />
-                        <button
-                          type="button"
-                          onClick={confirmRename}
-                          aria-label="Save category name"
-                          className="p-1 rounded-sm text-sage hover:bg-sage/10 flex-shrink-0"
-                        >
-                          <Check size={15} />
+                        <button type="submit" aria-label="Save category name" className="icon-btn text-sage">
+                          <Check size={18} />
                         </button>
                         <button
                           type="button"
-                          onClick={cancelRename}
+                          onClick={() => setRenamingCategory(null)}
                           aria-label="Cancel rename"
-                          className="p-1 rounded-sm text-ink/40 hover:bg-ink/[0.05] flex-shrink-0"
+                          className="icon-btn"
                         >
-                          <X size={15} />
+                          <X size={18} />
                         </button>
-                      </div>
+                      </form>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => toggleCategoryExpanded(category)}
-                        title="Click to expand/collapse, or drag onto another category to merge"
-                        aria-expanded={isOpen}
-                        className="flex-1 flex items-center gap-2 px-3.5 py-2 text-left cursor-grab active:cursor-grabbing min-w-0"
+                      <div
+                        draggable
+                        onDragStart={(e) => categoryMerge.handleDragStart(e, category)}
+                        onDragEnd={categoryMerge.handleDragEnd}
+                        className={`flex items-center pr-1.5 ${
+                          categoryMerge.draggingCategory === category ? "opacity-40" : ""
+                        }`}
                       >
-                        <ChevronRight
-                          size={14}
-                          className={`flex-shrink-0 text-ink/35 transition-transform duration-150 ${
-                            isOpen ? "rotate-90" : ""
-                          }`}
-                        />
-                        <FolderInput size={13} className="text-ink/35 flex-shrink-0" />
-                        <h3 className="font-body text-sm font-medium text-ink truncate">
-                          {category}
-                        </h3>
-                        <span className="font-mono text-[11px] text-ink/35 ml-auto flex-shrink-0">
-                          {sectionCards.length}
-                        </span>
-                      </button>
-                    )}
-
-                    {!isRenamingThis && (
-                      <div className="relative flex-shrink-0 pr-2">
                         <button
                           type="button"
                           onClick={() =>
-                            setCategoryMenuOpenFor((prev) =>
-                              prev === category ? null : category
-                            )
+                            setExpandedCategories((prev) => ({ ...prev, [category]: !isExpanded(category) }))
                           }
-                          aria-label={`Manage ${category}`}
-                          aria-haspopup="true"
-                          aria-expanded={categoryMenuOpenFor === category}
-                          className="p-1.5 rounded-sm text-ink/40 hover:text-ink/70 hover:bg-ink/[0.04]"
+                          aria-expanded={isOpen}
+                          className="flex-1 min-w-0 flex items-center gap-2.5 min-h-[52px] pl-3.5 text-left"
                         >
-                          <MoreVertical size={14} />
+                          <ChevronRight
+                            size={17}
+                            className={`flex-shrink-0 text-ink/65 transition-transform duration-150 ${
+                              isOpen ? "rotate-90" : ""
+                            }`}
+                          />
+                          <h2 className="font-body text-[15px] font-medium text-ink truncate">{category}</h2>
+                          <span className="font-mono text-xs text-ink/60 ml-auto pr-1">{sectionCards.length}</span>
                         </button>
 
-                        {categoryMenuOpenFor === category && (
-                          <div className="absolute right-0 top-full mt-1 z-20 bg-paper border border-rule rounded-sm shadow-md py-1 w-40">
-                            <button
-                              type="button"
-                              onClick={() => startRename(category)}
-                              className="w-full text-left px-3 py-1.5 text-[13px] text-ink/80 hover:bg-ink/[0.05] flex items-center gap-2"
-                            >
-                              <Pencil size={12} />
-                              Rename
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => startDelete(category)}
-                              className="w-full text-left px-3 py-1.5 text-[13px] text-accent hover:bg-accent/5 flex items-center gap-2"
-                            >
-                              <Trash2 size={12} />
-                              Delete
-                            </button>
-                          </div>
-                        )}
+                        <div className="relative flex-shrink-0" data-category-menu>
+                          <button
+                            type="button"
+                            onClick={() => setMenuOpenFor((prev) => (prev === category ? null : category))}
+                            aria-label={`Options for ${category}`}
+                            aria-haspopup="true"
+                            aria-expanded={menuOpenFor === category}
+                            className="icon-btn"
+                          >
+                            <MoreVertical size={17} />
+                          </button>
+                          {menuOpenFor === category && (
+                            <div className="absolute right-0 top-full z-20 bg-surface border border-rule rounded-sm shadow-pop py-1 w-48">
+                              <MenuItem
+                                Icon={Plus}
+                                onClick={() => {
+                                  setMenuOpenFor(null);
+                                  onAddWord(category);
+                                }}
+                              >
+                                Add a word here
+                              </MenuItem>
+                              <MenuItem
+                                Icon={Pencil}
+                                onClick={() => {
+                                  setMenuOpenFor(null);
+                                  setRenamingCategory(category);
+                                  setRenameValue(category);
+                                }}
+                              >
+                                Rename or merge
+                              </MenuItem>
+                              <MenuItem
+                                Icon={Trash2}
+                                danger
+                                onClick={() => {
+                                  setMenuOpenFor(null);
+                                  setPendingDelete({
+                                    category,
+                                    wordCount: getCardsForCategory(cards, category).length,
+                                  });
+                                }}
+                              >
+                                Delete
+                              </MenuItem>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
-                  </div>
 
-                  {isOpen &&
-                    (sectionCards.length === 0 ? (
-                      <p className="text-xs text-ink/35 px-3.5 py-3">
-                        Drop a word here to move it into "{category}".
-                      </p>
-                    ) : (
-                      <ul className="flex flex-col gap-2 p-3">
-                        {sectionCards.map((card) => (
-                          <WordCard
+                    {isOpen && (
+                      <ul className="border-t border-rule divide-y divide-rule/70">
+                        {sectionCards.slice(0, visible).map((card) => (
+                          <WordRow
                             key={card.id}
                             card={card}
-                            categories={categories}
-                            onUpdateCard={onUpdateCard}
-                            onDeleteCard={onDeleteCard}
-                            onMoveToCategory={onMoveCardToCategory}
-                            onCopyCard={onCopyCard}
+                            tags={tags}
+                            onEdit={onEditCard}
                             isDragging={draggingCardId === card.id}
-                            onDragStart={handleCardDragStart}
-                            onDragEnd={handleCardDragEnd}
+                            onDragStart={(e) => {
+                              e.stopPropagation();
+                              e.dataTransfer.effectAllowed = "move";
+                              e.dataTransfer.setData("text/plain", card.id);
+                              setDraggingCardId(card.id);
+                            }}
+                            onDragEnd={endCardDrag}
                           />
                         ))}
+                        {sectionCards.length > visible && (
+                          <li>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setVisibleCounts((prev) => ({ ...prev, [category]: visible + PAGE_SIZE }))
+                              }
+                              className="btn btn-ghost w-full"
+                            >
+                              Show more ({sectionCards.length - visible} left)
+                            </button>
+                          </li>
+                        )}
                       </ul>
-                    ))}
-                </section>
-              );
-            })}
-          </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
 
@@ -408,17 +348,63 @@ export default function ManagePage({
         onConfirm={categoryMerge.confirmDropMerge}
         onCancel={categoryMerge.cancelDropMerge}
       />
-
       <DeleteCategoryModal
         pendingDelete={pendingDelete}
-        onMergeIntoDefault={confirmMergeIntoDefault}
-        onDeleteWords={confirmDeleteWords}
-        onCancel={cancelDelete}
+        onMergeIntoDefault={() => {
+          onMergeCategory(pendingDelete.category, "General");
+          setPendingDelete(null);
+        }}
+        onDeleteWords={() => {
+          onDeleteCategoryCards(pendingDelete.category);
+          setPendingDelete(null);
+        }}
+        onCancel={() => setPendingDelete(null)}
       />
     </div>
   );
 }
 
-function cardOwningCategory(cards, cardId) {
-  return cards.find((c) => c.id === cardId)?.category;
+function WordRow({ card, tags, onEdit, isDragging, onDragStart, onDragEnd }) {
+  const cardTags = tags.filter((tag) => card.statuses?.includes(tag.id));
+  return (
+    <li draggable onDragStart={onDragStart} onDragEnd={onDragEnd} className={isDragging ? "opacity-40" : ""}>
+      <button
+        type="button"
+        onClick={() => onEdit(card)}
+        className="w-full flex items-center gap-3 min-h-[56px] px-4 py-2 text-left hover:bg-ink/[0.03] active:bg-ink/[0.06]"
+      >
+        <span className="flex-1 min-w-0">
+          <span className="block font-display font-medium text-base text-ink truncate">{card.word}</span>
+          <span className="block text-sm text-ink/65 truncate">{card.meaning}</span>
+        </span>
+        {cardTags.length > 0 && (
+          <span className="flex gap-1" role="img" aria-label={cardTags.map((t) => t.label).join(", ")}>
+            {cardTags.map((tag) => (
+              <span
+                key={tag.id}
+                title={tag.label}
+                className={`w-2 h-2 rounded-full ${TAG_DOTS[tag.id] || "bg-ink/60"}`}
+              />
+            ))}
+          </span>
+        )}
+        <Pencil size={14} className="flex-shrink-0 text-ink/65" />
+      </button>
+    </li>
+  );
+}
+
+function MenuItem({ Icon, danger, onClick, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full flex items-center gap-2.5 min-h-[44px] px-3.5 text-left text-sm hover:bg-ink/[0.05] ${
+        danger ? "text-accent" : "text-ink/85"
+      }`}
+    >
+      <Icon size={15} />
+      {children}
+    </button>
+  );
 }

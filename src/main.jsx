@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
+import { ToastProvider } from "./components/ui/Toast";
 // Self-hosted fonts (only the weights the design uses). Bundled so the
 // app needs no network for them — important for the Android build.
 import "@fontsource/fraunces/500.css";
@@ -27,7 +28,9 @@ root.render(
         "/add-words") is served under it, and every <Link>/navigate("/")
         call resolves against it automatically. */}
     <BrowserRouter basename={ROUTER_BASENAME}>
-      <App />
+      <ToastProvider>
+        <App />
+      </ToastProvider>
     </BrowserRouter>
   </React.StrictMode>
 );

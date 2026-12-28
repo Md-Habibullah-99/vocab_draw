@@ -16,16 +16,12 @@
  *                  to show). With the router's basename set to
  *                  "/vocab_draw" (see main.jsx), this resolves to the
  *                  "/vocab_draw" URL.
- *  "add-words"   — ImportPanel, with a "Back to flashcards" button so
- *                  a learner who opened it by mistake (or just changed
- *                  their mind) can always get back to "/" without
- *                  getting stuck — see ImportPanel's onCancel prop.
- *  "manage"      — ManagePage: add a single word via a dedicated form,
- *                  drag a word onto a different category to move just
- *                  that card, or drag a category's header onto another
- *                  category to merge them (same interaction as the
- *                  Sidebar, via useCategoryMergeDrag). Available even
- *                  with zero existing cards, unlike "/".
+ *  "add-words"   — ImportPanel: paste or load a word list.
+ *  "manage"      — ManagePage: search, edit and reorganize words.
+ *                  Available even with zero cards, unlike "/".
+ *
+ * WordEditorSheet (add/edit one word) is opened from all three pages,
+ * so it's rendered here, next to the routes.
  *
  * DuplicateReviewPanel and SettingsPanel are NOT routes: they're
  * transient overlays that can appear regardless of which route is
@@ -34,26 +30,32 @@
  * <Outlet /> rather than as routes themselves.
  */
 
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 
 import Layout from "./components/Layout/Layout";
 import HomeView from "./components/HomeView";
 import ImportPanel from "./components/ImportPanel";
 import ManagePage from "./components/ManagePage";
+import WordEditorSheet from "./components/WordEditorSheet";
+import { useToast } from "./components/ui/Toast";
 
 import { useFlashcards } from "./hooks/useFlashcards";
 import { useDeckNavigation } from "./hooks/useDeckNavigation";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
+import { dismissTop } from "./hooks/useDismiss";
 import {
   getCategoryList,
   getActiveDeck,
   getTagCounts,
+  filterByTag,
   ALL_WORDS_CATEGORY,
   UNREAD_TAG_ID,
 } from "./utils/categoryTree";
 import { isSpeechSupported, speak } from "./utils/speech";
 import { loadPosition, savePosition } from "./utils/storage";
+import { applyTheme } from "./utils/theme";
+import { hapticTap, onBackButton } from "./utils/native";
 
 /**
  * Where to open the study view on load. A link with ?deck=&tag=&card=
@@ -63,9 +65,10 @@ import { loadPosition, savePosition } from "./utils/storage";
  */
 function readInitialPosition(search, cards, tags) {
   const params = new URLSearchParams(search);
-  const fromUrl = params.has("deck") || params.has("card")
-    ? { deck: params.get("deck"), tag: params.get("tag"), card: params.get("card") }
-    : null;
+  const fromUrl =
+    params.has("deck") || params.has("card")
+      ? { deck: params.get("deck"), tag: params.get("tag"), card: params.get("card") }
+      : null;
   const saved = fromUrl || loadPosition() || {};
 
   const categories = getCategoryList(cards);
@@ -93,10 +96,10 @@ export default function App() {
     resetAll,
     addCard,
     moveCardToCategory,
-    copyCard,
     mergeCategory,
     deleteCategoryCards,
     deleteCard,
+    insertCard,
     addCustomTag,
     renameTag,
     deleteCustomTag,
@@ -106,6 +109,7 @@ export default function App() {
     clearHistory,
   } = useFlashcards();
 
+  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   // react-router strips the router's basename (see main.jsx) before
@@ -113,13 +117,16 @@ export default function App() {
   // of the "/vocab_draw" prefix actually shown in the browser's URL bar.
 
   // Read once on first render: the URL / saved position to resume from.
-  const [initialPosition] = useState(() =>
-    readInitialPosition(window.location.search, cards, tags)
-  );
+  const [initialPosition] = useState(() => readInitialPosition(window.location.search, cards, tags));
   const [activeCategory, setActiveCategory] = useState(initialPosition.deck);
   const [activeTag, setActiveTag] = useState(initialPosition.tag);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  // What WordEditorSheet is showing; null when closed. `key` makes each
+  // opening a fresh form.
+  const [editor, setEditor] = useState(null);
+
+  useEffect(() => applyTheme(settings.theme), [settings.theme]);
 
   // Set whenever a parsed/restored batch has one or more duplicates
   // (by word+meaning) against the existing deck: { cards, mode }, where
@@ -143,7 +150,7 @@ export default function App() {
 
   const activeDeck = useMemo(
     () => getActiveDeck(cards, activeCategory, activeTag),
-    [cards, activeCategory, activeTag]
+    [cards, activeCategory, activeTag],
   );
 
   const deckKey = `${activeCategory}::${activeTag}`;
@@ -157,9 +164,15 @@ export default function App() {
     lapCount,
     goNext,
     goPrevious,
-    restart,
+    goToCard,
     toggleReveal,
-  } = useDeckNavigation(activeDeck, deckKey, settings.shuffleMode, settings.resetMeaningOnNavigation, initialPosition.card);
+  } = useDeckNavigation(
+    activeDeck,
+    deckKey,
+    settings.shuffleMode,
+    settings.resetMeaningOnNavigation,
+    initialPosition.card,
+  );
 
   // Log every card that becomes the active one in the deck viewer, so
   // "recently viewed" always reflects what the learner actually looked
@@ -178,6 +191,79 @@ export default function App() {
 
   const handleToggleTag = (tagId) => {
     if (currentCard) toggleTag(currentCard.id, tagId);
+  };
+
+  // The view as of the latest render, for Undo handlers that run later.
+  const viewRef = useRef(null);
+  viewRef.current = { category: activeCategory, tag: activeTag };
+
+  /**
+   * Grades the flipped card and moves on. "Got it" is the Done tag and
+   * "Still learning" is Difficult, so the deck list's filters double as
+   * review piles.
+   */
+  const handleGrade = (gotIt) => {
+    if (!currentCard || !isRevealed) return;
+    const card = currentCard;
+    const previous = card.statuses || [];
+    const kept = previous.filter((id) => !["done", "difficult"].includes(id));
+    const statuses = gotIt ? [...kept, "done"] : [...kept.filter((id) => id !== "easy"), "difficult"];
+
+    hapticTap();
+    updateCard(card.id, { statuses });
+    // If the new tags drop the card from this view (Got it while studying
+    // Unread), the next card takes its place without navigating.
+    const staysInView = filterByTag([{ ...card, statuses }], activeTag).length > 0;
+    if (staysInView) goNext();
+
+    const tagName = tags.find((t) => t.id === (gotIt ? "done" : "difficult"))?.label;
+    toast({
+      message: `“${card.word}” marked ${tagName}`,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          updateCard(card.id, { statuses: previous });
+          const { category, tag } = viewRef.current;
+          if (getActiveDeck([{ ...card, statuses: previous }], category, tag).length > 0) goToCard(card.id);
+        },
+      },
+    });
+  };
+
+  const openEditor = (next) => setEditor({ ...next, key: Date.now() });
+  const openAddWord = (category) => openEditor({ mode: "add", initial: { category } });
+  const openEditCard = (card) => openEditor({ mode: "edit", card });
+
+  const handleSaveWord = (fields) => {
+    if (editor.mode === "edit") {
+      updateCard(editor.card.id, { ...fields, category: fields.category || "General" });
+      toast({ message: "Changes saved" });
+    } else {
+      addCard(fields);
+      toast({ message: `Added “${fields.word}”` });
+    }
+  };
+
+  const handleDeleteWord = (card) => {
+    const index = cards.findIndex((c) => c.id === card.id);
+    // The editor's copy can be older than the stored card.
+    const stored = cards[index];
+    deleteCard(card.id);
+    setEditor(null);
+    toast({
+      message: `Deleted “${card.word}”`,
+      action: { label: "Undo", onClick: () => insertCard(stored, index) },
+    });
+  };
+
+  /** Jumps to one card in the study view, from Settings' history. */
+  const handleOpenCard = (cardId) => {
+    setIsSettingsOpen(false);
+    setActiveCategory(ALL_WORDS_CATEGORY);
+    setActiveTag("all");
+    goToCard(cardId);
+    // Already home: the position effect keeps the URL in step by itself.
+    if (!isHomeRoute) navigate("/");
   };
 
   const handleToggleTagAt = (index) => {
@@ -228,6 +314,8 @@ export default function App() {
     setActiveCategory(ALL_WORDS_CATEGORY);
     setActiveTag("all");
     navigate("/");
+    const count = cardsToCommit.length;
+    toast({ message: `Added ${count} word${count === 1 ? "" : "s"}` });
   };
 
   const handleConfirmDuplicateReview = (skipIds) => {
@@ -250,8 +338,8 @@ export default function App() {
     onPrevious: goPrevious,
     onToggleTagAt: handleToggleTagAt,
     onSpeak: canSpeak ? handleSpeak : undefined,
-    enabled:
-      isHomeRoute && hasExistingCards && !showDuplicateReview && !isSettingsOpen && !isSidebarOpen,
+    onGrade: handleGrade,
+    enabled: isHomeRoute && hasExistingCards && !showDuplicateReview,
   });
 
   // Remember where the learner is: save it for the next visit and keep
@@ -276,123 +364,141 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHomeRoute, hasExistingCards, showDuplicateReview, activeCategory, activeTag, currentCardId]);
 
-  // Escape closes whichever drawer is open (settings first, then the
-  // mobile deck list) — the usual "get me out of here" key.
-  useEffect(() => {
-    const onKeyDown = (event) => {
-      if (event.key !== "Escape") return;
-      if (isSettingsOpen) setIsSettingsOpen(false);
-      else if (isSidebarOpen) setIsSidebarOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isSettingsOpen, isSidebarOpen]);
+  // Android's back button: close what's on top, else return to the study
+  // view, else leave the app. (Escape is handled in useDismiss.)
+  useEffect(
+    () =>
+      onBackButton(() => {
+        if (dismissTop()) return true;
+        if (showDuplicateReview) {
+          setPendingImport(null);
+          return true;
+        }
+        if (!isHomeRoute && hasExistingCards) {
+          navigate("/");
+          return true;
+        }
+        return false;
+      }),
+    [showDuplicateReview, isHomeRoute, hasExistingCards, navigate],
+  );
+
+  const realCategories = categories.filter((c) => c !== ALL_WORDS_CATEGORY);
 
   return (
-    <Routes>
-      <Route
-        path="/"
-        element={
-          <Layout
-            hasCards={hasExistingCards}
-            isSettingsOpen={isSettingsOpen}
-            onOpenSettings={() => setIsSettingsOpen(true)}
-            onCloseSettings={() => setIsSettingsOpen(false)}
-            settings={settings}
-            onUpdateSetting={updateSetting}
-            onResetData={() => {
-              resetAll();
-              setIsSettingsOpen(false);
-              navigate("/add-words");
-            }}
-            cards={cards}
-            categories={categories}
-            tags={tags}
-            history={history}
-            onClearHistory={clearHistory}
-            onUpdateCard={updateCard}
-            onRestoreBackup={(restoredCards) => {
-              setIsSettingsOpen(false);
-              handleIncomingCards(restoredCards, "restore");
-            }}
-            showDuplicateReview={showDuplicateReview}
-            pendingImport={pendingImport}
-            onConfirmDuplicateReview={handleConfirmDuplicateReview}
-            onCancelDuplicateReview={handleCancelDuplicateReview}
-          />
-        }
-      >
+    <>
+      <Routes>
         <Route
-          index
+          path="/"
           element={
-            hasExistingCards ? (
-              <HomeView
-                isSidebarOpen={isSidebarOpen}
-                onOpenSidebar={() => setIsSidebarOpen(true)}
-                onRequestCloseSidebar={() => setIsSidebarOpen(false)}
-                categories={categories}
-                activeCategory={activeCategory}
-                activeTag={activeTag}
-                onSelectCategory={handleSelectCategory}
-                getCounts={getCounts}
-                tags={tags}
-                onMergeCategory={mergeCategory}
-                onAddTag={addCustomTag}
-                onRenameTag={renameTag}
-                onDeleteTag={deleteCustomTag}
-                currentCard={currentCard}
-                isRevealed={isRevealed}
-                onToggleReveal={toggleReveal}
-                onToggleTag={handleToggleTag}
-                currentIndex={currentIndex}
-                deckLength={deckLength}
-                direction={direction}
-                lapCount={lapCount}
-                onPrevious={goPrevious}
-                onNext={goNext}
-                onRestart={restart}
-                reverseMode={settings.reverseFlashcardMode}
-                shuffleMode={settings.shuffleMode}
-                onUpdateSetting={updateSetting}
-                canSpeak={canSpeak}
-                onSpeak={handleSpeak}
-              />
-            ) : (
-              <Navigate to="/add-words" replace />
-            )
+            <Layout
+              hasCards={hasExistingCards}
+              isSettingsOpen={isSettingsOpen}
+              onOpenSettings={() => setIsSettingsOpen(true)}
+              onCloseSettings={() => setIsSettingsOpen(false)}
+              settings={settings}
+              onUpdateSetting={updateSetting}
+              onResetData={() => {
+                resetAll();
+                setIsSettingsOpen(false);
+                navigate("/add-words");
+              }}
+              cards={cards}
+              categories={categories}
+              tags={tags}
+              history={history}
+              onClearHistory={clearHistory}
+              onOpenCard={handleOpenCard}
+              onRestoreBackup={(restoredCards) => {
+                setIsSettingsOpen(false);
+                handleIncomingCards(restoredCards, "restore");
+              }}
+              showDuplicateReview={showDuplicateReview}
+              pendingImport={pendingImport}
+              onConfirmDuplicateReview={handleConfirmDuplicateReview}
+              onCancelDuplicateReview={handleCancelDuplicateReview}
+            />
           }
-        />
-        <Route
-          path="add-words"
-          element={
-            <div className="flex-1 min-h-0 overflow-y-auto">
+        >
+          <Route
+            index
+            element={
+              hasExistingCards ? (
+                <HomeView
+                  isSidebarOpen={isSidebarOpen}
+                  onOpenSidebar={() => setIsSidebarOpen(true)}
+                  onRequestCloseSidebar={() => setIsSidebarOpen(false)}
+                  categories={categories}
+                  activeCategory={activeCategory}
+                  activeTag={activeTag}
+                  onSelectCategory={handleSelectCategory}
+                  getCounts={getCounts}
+                  tags={tags}
+                  onMergeCategory={mergeCategory}
+                  onAddTag={addCustomTag}
+                  onRenameTag={renameTag}
+                  onDeleteTag={deleteCustomTag}
+                  currentCard={currentCard}
+                  isRevealed={isRevealed}
+                  onToggleReveal={toggleReveal}
+                  onToggleTag={handleToggleTag}
+                  onGrade={handleGrade}
+                  onEditCard={() => openEditCard(currentCard)}
+                  currentIndex={currentIndex}
+                  deckLength={deckLength}
+                  direction={direction}
+                  lapCount={lapCount}
+                  onPrevious={goPrevious}
+                  onNext={goNext}
+                  reverseMode={settings.reverseFlashcardMode}
+                  shuffleMode={settings.shuffleMode}
+                  onUpdateSetting={updateSetting}
+                  canSpeak={canSpeak}
+                  onSpeak={handleSpeak}
+                />
+              ) : (
+                <Navigate to="/add-words" replace />
+              )
+            }
+          />
+          <Route
+            path="add-words"
+            element={
               <ImportPanel
                 formatProfiles={formatProfiles}
                 onSaveFormatProfile={saveFormatProfile}
                 onDeleteFormatProfile={deleteFormatProfile}
                 onImport={(newCards) => handleIncomingCards(newCards, "import")}
-                onCancel={hasExistingCards ? () => navigate("/") : null}
+                onAddSingleWord={() => openAddWord("")}
               />
-            </div>
-          }
-        />
-        <Route
-          path="manage"
-          element={
-            <ManagePage
-              cards={cards}
-              onAddCard={addCard}
-              onUpdateCard={updateCard}
-              onMoveCardToCategory={moveCardToCategory}
-              onCopyCard={copyCard}
-              onMergeCategory={mergeCategory}
-              onDeleteCategoryCards={deleteCategoryCards}
-              onDeleteCard={deleteCard}
-            />
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+            }
+          />
+          <Route
+            path="manage"
+            element={
+              <ManagePage
+                cards={cards}
+                tags={tags}
+                onAddWord={openAddWord}
+                onEditCard={openEditCard}
+                onMoveCardToCategory={moveCardToCategory}
+                onMergeCategory={mergeCategory}
+                onDeleteCategoryCards={deleteCategoryCards}
+              />
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+      <WordEditorSheet
+        editor={editor}
+        cards={cards}
+        categories={realCategories}
+        onSave={handleSaveWord}
+        onDelete={handleDeleteWord}
+        onDuplicate={(card) => openEditor({ mode: "add", initial: card })}
+        onClose={() => setEditor(null)}
+      />
+    </>
   );
 }

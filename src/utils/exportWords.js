@@ -16,8 +16,8 @@
  *   - TXT   — human-readable, grouped under headers matching the scope.
  *
  * This file only builds the export's CONTENT (a string) and a
- * suggested filename; triggering the actual browser download happens
- * in the component that calls it, since that's a DOM concern.
+ * suggested filename; saving it (browser download, or Android's share
+ * sheet) is saveTextFile() in utils/native.js.
  */
 
 import { ALL_WORDS_CATEGORY, UNREAD_TAG_ID, filterByTag, getCardsForCategory } from "./categoryTree.js";
@@ -143,21 +143,4 @@ export function suggestExportFilename(scope, extension) {
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-+|-+$/g, "");
   return `vocabulary-${safeScope}.${extension}`;
-}
-
-/**
- * Triggers a browser download of the given text content. Kept as a
- * tiny helper here (rather than duplicated inline in the component)
- * since both the JSON and TXT export buttons need the same mechanism.
- */
-export function downloadTextFile(filename, content, mimeType = "text/plain") {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
 }

@@ -42,7 +42,7 @@ export default function DuplicateReviewPanel({ duplicates, uniqueCount, onConfir
   const willAddCount = uniqueCount + (duplicates.length - skipIds.size);
 
   return (
-    <div className="max-w-2xl mx-auto px-6 py-10">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6">
       <div className="flex items-start gap-3 mb-5">
         <AlertTriangle size={20} className="text-accent flex-shrink-0 mt-0.5" />
         <div>
@@ -61,32 +61,32 @@ export default function DuplicateReviewPanel({ duplicates, uniqueCount, onConfir
         <button
           type="button"
           onClick={skipAll}
-          className="text-xs px-2.5 py-1 rounded-sm border border-rule text-ink/65 hover:border-ink/40"
+          className="btn btn-outline"
         >
           Skip all
         </button>
         <button
           type="button"
           onClick={addAllAnyway}
-          className="text-xs px-2.5 py-1 rounded-sm border border-rule text-ink/65 hover:border-ink/40"
+          className="btn btn-outline"
         >
           Add all anyway
         </button>
       </div>
 
-      <ul className="flex flex-col gap-2 max-h-80 overflow-y-auto border border-rule rounded-sm p-2 bg-ink/[0.02]">
+      <ul className="flex flex-col gap-2 ">
         {duplicates.map(({ incoming, existing }) => {
           const isSkipped = skipIds.has(incoming.id);
           return (
             <li
               key={incoming.id}
-              className="flex items-start gap-3 px-2 py-2 rounded-sm bg-paper border border-rule"
+              className="flex items-start gap-3 px-3 py-3 rounded-sm bg-surface border border-rule"
             >
               <button
                 type="button"
                 onClick={() => toggleSkip(incoming.id)}
                 aria-pressed={isSkipped}
-                className={`mt-0.5 w-5 h-5 rounded-sm border flex items-center justify-center flex-shrink-0 transition-colors ${
+                className={`relative before:absolute before:-inset-2.5 mt-0.5 w-6 h-6 rounded-[6px] border flex items-center justify-center flex-shrink-0 transition-colors ${
                   isSkipped ? "bg-accent border-accent" : "border-rule"
                 }`}
                 aria-label={isSkipped ? "Will be skipped — click to add anyway" : "Will be added — click to skip"}
@@ -96,9 +96,9 @@ export default function DuplicateReviewPanel({ duplicates, uniqueCount, onConfir
               <div className="flex-1 min-w-0">
                 <div className="flex items-baseline gap-1.5">
                   <span className="font-display font-medium text-ink">{incoming.word}</span>
-                  <span className="text-ink/40 text-sm">— {incoming.meaning}</span>
+                  <span className="text-ink/65 text-sm">— {incoming.meaning}</span>
                 </div>
-                <p className="text-[11px] text-ink/40 mt-0.5">
+                <p className="text-[11px] text-ink/65 mt-0.5">
                   Already in "{existing.category}"
                   {isSkipped ? " — will be skipped" : " — will be added anyway"}
                 </p>
@@ -108,26 +108,26 @@ export default function DuplicateReviewPanel({ duplicates, uniqueCount, onConfir
         })}
       </ul>
 
-      <div className="flex items-center justify-between mt-5">
+      <div className="sticky bottom-0 flex items-center justify-between gap-3 mt-4 py-3 bg-paper border-t border-rule">
         <p className="text-sm text-ink/60 font-body">
           Will add <span className="font-medium text-ink">{willAddCount}</span> card
           {willAddCount === 1 ? "" : "s"}
           {skipIds.size > 0 && (
-            <span className="text-ink/40"> (skipping {skipIds.size})</span>
+            <span className="text-ink/65"> (skipping {skipIds.size})</span>
           )}
         </p>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="px-4 py-2 rounded-sm border border-rule text-sm text-ink/70 hover:border-ink/40"
+            className="btn btn-outline"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={() => onConfirm(skipIds)}
-            className="px-4 py-2 rounded-sm bg-accent text-paper text-sm font-medium hover:bg-accent/90"
+            className="btn btn-primary"
           >
             Continue
           </button>

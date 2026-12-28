@@ -1,42 +1,48 @@
 /**
  * tailwind.config.js
  * -------------------
- * Extends Tailwind with the app's design tokens (see design plan):
- *   paper / ink / rule / accent / sage / brass colors,
- *   Fraunces (display), Inter (body), IBM Plex Mono (utility).
+ * Design tokens. Every color resolves to a CSS variable (an "R G B"
+ * triple) defined in src/index.css, once for light and once for dark, so
+ * components never need `dark:` variants: `bg-paper` is right in both.
  *
- * Drop this at the project root. If you're using Vite + Tailwind v3,
- * this is the standard config shape; for Tailwind v4 move the `extend`
- * block into an @theme block in your CSS file instead.
+ *   paper    page background          surface  raised cards, sheets, inputs
+ *   ink      text                     rule     hairlines and borders
+ *   accent   primary / difficult      sage     learned / done
+ *   brass    favorite                 teal     easy, translations
+ *
+ * `paper` doubles as the text color on filled buttons (bg-accent
+ * text-paper), which stays readable in dark mode because the fills get
+ * lighter while paper gets darker.
  */
+const token = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
 
 /** @type {import('tailwindcss').Config} */
-module.exports = {
+export default {
   content: ["./index.html", "./src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        paper: "#F6F1E7",
-        ink: "#2B2622",
-        rule: "#C9BCA3",
-        accent: "#B5482F",
-        sage: "#5C7A5E",
-        brass: "#9C7A3C",
-        // Added for the format-builder's 4th capture group ("meaning of
-        // example") — a muted ledger-ink teal that reads as clearly
-        // distinct from accent/sage/brass on the same paper tone.
-        teal: "#3E6B77",
+        paper: token("paper"),
+        surface: token("surface"),
+        ink: token("ink"),
+        rule: token("rule"),
+        accent: token("accent"),
+        sage: token("sage"),
+        brass: token("brass"),
+        teal: token("teal"),
       },
       fontFamily: {
         display: ["Fraunces", "ui-serif", "Georgia", "serif"],
         body: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["IBM Plex Mono", "ui-monospace", "SFMono-Regular", "monospace"],
       },
-      keyframes: {
-        "flip-in": {
-          "0%": { transform: "rotateY(0deg)" },
-          "100%": { transform: "rotateY(180deg)" },
-        },
+      borderRadius: {
+        sm: "8px", // inputs, buttons, rows
+        card: "18px", // flashcard, sheets, panels
+      },
+      boxShadow: {
+        card: "0 1px 2px rgb(var(--c-shadow) / 0.08), 0 14px 32px -16px rgb(var(--c-shadow) / 0.32)",
+        pop: "0 4px 12px rgb(var(--c-shadow) / 0.12), 0 24px 48px -16px rgb(var(--c-shadow) / 0.4)",
       },
     },
   },

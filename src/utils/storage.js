@@ -24,6 +24,7 @@ const KEYS = {
 
 /** Default settings used the very first time the app loads. */
 export const DEFAULT_SETTINGS = {
+  theme: "system", // "system" | "light" | "dark" (see utils/theme.js)
   resetMeaningOnNavigation: true,
   audioEnabled: false, // shows a "speak" button on the card (Web Speech API, see utils/speech.js)
   speechLang: "", // BCP-47 voice language for pronunciation; "" = browser default

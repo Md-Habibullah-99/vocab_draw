@@ -53,11 +53,11 @@ export default function RegexHighlightPreview({ sampleText, pattern, flags }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <span className="text-[11px] text-ink/40 uppercase tracking-wide">
+        <span className="text-xs font-medium text-ink/65">
           What your format is selecting
         </span>
         {!error && (
-          <span className="text-[11px] text-ink/40">
+          <span className="text-[11px] text-ink/65">
             {matchCount} match{matchCount === 1 ? "" : "es"}
           </span>
         )}
@@ -78,7 +78,7 @@ export default function RegexHighlightPreview({ sampleText, pattern, flags }) {
                   {seg.text}
                 </mark>
               ) : (
-                <span key={i} className="text-ink/30">
+                <span key={i} className="text-ink/65">
                   {seg.text}
                 </span>
               )
@@ -86,7 +86,7 @@ export default function RegexHighlightPreview({ sampleText, pattern, flags }) {
           </pre>
           <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5">
             {Object.entries(GROUP_LABELS).map(([key, label]) => (
-              <span key={key} className="flex items-center gap-1 text-[11px] text-ink/50">
+              <span key={key} className="flex items-center gap-1 text-[11px] text-ink/65">
                 <span className={`inline-block w-2.5 h-2.5 rounded-[2px] ${GROUP_STYLES[key].split(" ")[0]}`} />
                 {label}
               </span>

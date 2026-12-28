@@ -26,10 +26,15 @@ cd android && ./gradlew assembleRelease
 ```
 
 Requirements: JDK 21 and the Android SDK (platform 36). Release builds are
-signed when `android/keystore.properties` exists (`storeFile`,
+signed when `android/keystore.properties` exists (`storeFile`, relative to `android/app/`,
 `storePassword`, `keyAlias`, `keyPassword`); that file and the `.jks`
 key are git-ignored and must never be committed. Always sign updates
 with the same key, or Android refuses to update the installed app.
+
+Features the WebView doesn't have go through Capacitor plugins, wrapped
+in `src/utils/native.js` and `speech.js`: export opens the share sheet,
+Listen uses the phone's text-to-speech, and the back button closes
+whatever is open before leaving the app.
 
 App icon and splash are generated from `assets/` with
 `npx @capacitor/assets generate --android`.
@@ -40,7 +45,16 @@ Settings → Restore from backup on the other side.
 
 ## Features
 
-- **Three ways to set the input format**:
+- **Study by grading** — flip a card, then **Got it** (tags it Done) or
+  **Still learning** (tags it Difficult) to move on, with Undo. Previous,
+  Next and swiping browse without grading.
+- **Automatic format detection** — paste a list and the format is picked
+  for you (`utils/detectFormat.js`), with a live preview and word count.
+  The options below are there when the guess is wrong.
+- **Light, dark or system theme** — in Settings.
+- **One word editor** — tap a word on Manage, or the pencil on a card, to
+  edit, move, duplicate or delete it. Deleting offers Undo.
+- **Ways to set the input format**:
   - **Easy** (default) — answer two plain-language questions ("what
     separates the word from its meaning?", "is there an example
     line?") by picking from chips like *a space*, *a colon*, *a dash*,
@@ -63,7 +77,7 @@ Settings → Restore from backup on the other side.
   category, or "no category" (grouped by sub-category/tag instead, so
   a word with multiple tags appears once under each one it belongs to).
 - **History** — Settings shows the last 30 distinct words you've
-  viewed, most recent first, with relative timestamps and a clear button.
+  viewed, most recent first. Tap one to open its card.
 - **Mergeable / renameable main categories** — use the ⋮ menu next to
   any category (except "All Words") to merge it into another category
   or just rename it.
@@ -100,15 +114,13 @@ Settings → Restore from backup on the other side.
   item or in bulk.
 - **Keyboard navigation** — Space or Enter flips the active card,
   ArrowRight/ArrowLeft move to the next/previous card, 1–9 toggle the
-  card's tags, P pronounces the word, Escape closes open drawers.
+  card's tags, G / L grade a flipped card (got it / still learning), P pronounces the word, Escape closes open drawers.
   Disabled automatically while typing in any text field.
-- **Study view** — a deck bar names the deck you're in (tap it on
-  mobile to switch decks), Shuffle/Reverse toggles sit right above the
-  card, a progress bar shows how far through the deck you are, the
-  card slides in from the direction you moved (and follows your finger
-  while swiping), and finishing a lap offers to study what's still
-  unread. After flipping, the card's header keeps showing the word, so
-  the word and its meaning are visible together.
+- **Study view** — a deck bar names the deck you're in and how much of it
+  you've learned (tap it on mobile to switch decks), with Shuffle and
+  Reverse beside it. The card slides in from the direction you moved, and
+  finishing a lap offers to study what's still unread. After flipping,
+  the card's header keeps showing the word next to its meaning.
 - **Resume where you left off** — the current deck, tag and card are
   saved on every move and mirrored into the URL
   (`?deck=First+Category&tag=unread&card=card-0042`). Refreshing or
@@ -133,15 +145,21 @@ src/
     backupImport.js              Reads the app's own export formats back into full cards
     duplicates.js                Word+meaning duplicate detection (category/tags ignored)
     categoryTree.js              Categories, tags, multi-tag toggling, category merge, derived "unread"
+    detectFormat.js              Guesses the layout of pasted text
+    native.js, theme.js          Android/browser differences; light/dark theme
     storage.js                   localStorage read/write + old-data migration
   hooks/
     useFlashcards.js             Cards, tags, format profiles, history, marking engine, persistence
     useDeckNavigation.js         Active deck position, shuffle, reveal-reset
-    useKeyboardShortcuts.js      Space/Enter to flip, arrows to navigate
+    useKeyboardShortcuts.js      Space/Enter to flip, arrows to navigate, G/L to grade
+    useDismiss.js                Escape / Android back close the topmost overlay
   components/
     Sidebar.jsx                  Category "drawer" + tag sub-filters, category/tag management
     Flashcard.jsx                The interactive index-card (click-to-flip, multi-tag buttons)
-    DeckControls.jsx             Previous / Next navigation
+    DeckControls.jsx             Show answer, grading, Previous / Next
+    ManagePage.jsx               Searchable word list grouped by category
+    WordEditorSheet.jsx          Add / edit one word
+    ui/                          Sheet (dialogs), Toast (messages with Undo)
     SettingsPanel.jsx            Slide-in settings drawer: preferences, export, restore, history, reset
     ImportPanel.jsx              Easy/Preset/Advanced format selection + paste/file import
     RegexHighlightPreview.jsx    Color-coded "what is my format selecting" live highlight
@@ -195,10 +213,10 @@ The resulting `.json` can then be loaded directly through the in-app
 
 The visual language is a "card-catalog drawer": warm paper tones, a serif
 (Fraunces) for the headword like a printed dictionary entry, monospace
-(IBM Plex Mono) for catalog-style metadata, and a die-cut corner notch +
-3D flip on the flashcard itself as the one deliberate signature flourish.
-Colors and fonts are defined as tokens in `tailwind.config.js` — change
-them there to retheme the whole app.
+(IBM Plex Mono) for catalog-style metadata, and a
+3D flip on the flashcard as the one signature flourish. Colors are CSS
+variables in `src/index.css` (light and dark), named in
+`tailwind.config.js`; change them there to retheme the whole app.
 
 
 ## Sample text input:

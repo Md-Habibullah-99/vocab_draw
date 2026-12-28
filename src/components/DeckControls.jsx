@@ -1,49 +1,82 @@
 /**
  * DeckControls.jsx
  * -----------------
- * Previous / Next navigation, placed below the flashcard, plus a
- * "3 / 24" position indicator and a thin progress bar so it's always
- * clear how far through the current deck you are.
+ * The study buttons under the card, within thumb reach:
+ *  - "Show answer" while the card is face up, then "Still learning" /
+ *    "Got it" once it's flipped. Grading tags the card and moves on.
+ *  - Previous / Next around a "3 / 24" position and progress bar, for
+ *    browsing without grading.
  */
-
 import React from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 
-export default function DeckControls({ currentIndex, deckLength, onPrevious, onNext }) {
-  const disabled = deckLength === 0;
+export default function DeckControls({
+  currentIndex,
+  deckLength,
+  isRevealed,
+  onReveal,
+  onGrade,
+  onPrevious,
+  onNext,
+}) {
   const single = deckLength <= 1;
-  const progress = disabled ? 0 : ((currentIndex + 1) / deckLength) * 100;
 
   return (
-    <div className="mt-6">
-      <div className="flex items-center gap-3">
+    <div className="mt-4">
+      {isRevealed ? (
+        <div className="flex gap-2.5">
+          <button
+            type="button"
+            onClick={() => onGrade(false)}
+            title="Tag as difficult, next card (L)"
+            className="btn flex-1 min-h-[52px] text-[15px] border border-accent/50 bg-accent/10 text-accent hover:bg-accent/15"
+          >
+            <RotateCcw size={17} />
+            Still learning
+          </button>
+          <button
+            type="button"
+            onClick={() => onGrade(true)}
+            title="Mark as done, next card (G)"
+            className="btn btn-success flex-1 min-h-[52px] text-[15px]"
+          >
+            <Check size={18} strokeWidth={2.5} />
+            Got it
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={onReveal} className="btn btn-primary w-full min-h-[52px] text-[15px]">
+          Show answer
+        </button>
+      )}
+
+      <div className="flex items-center gap-3 mt-3">
         <button
           type="button"
           onClick={onPrevious}
           disabled={single}
           aria-label="Previous card"
           title="Previous (←)"
-          className="flex items-center justify-center gap-1 h-11 w-11 sm:w-auto sm:px-4 rounded-sm border border-rule bg-paper text-ink/75 font-body text-sm hover:border-ink/40 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+          className="icon-btn w-11 h-11 border border-rule bg-surface"
         >
-          <ChevronLeft size={18} />
-          <span className="hidden sm:inline">Previous</span>
+          <ChevronLeft size={20} />
         </button>
 
         <div className="flex-1 flex flex-col items-center gap-1.5 min-w-0">
-          <span className="font-mono text-xs text-ink/55" aria-live="polite">
-            {disabled ? "0 / 0" : `${currentIndex + 1} / ${deckLength}`}
+          <span className="font-mono text-xs text-ink/65" aria-live="polite">
+            {currentIndex + 1} / {deckLength}
           </span>
           <div
-            className="w-full h-1 bg-rule/40 rounded-full overflow-hidden"
+            className="w-full h-1 bg-rule/60 rounded-full overflow-hidden"
             role="progressbar"
             aria-label="Position in deck"
             aria-valuemin={0}
             aria-valuemax={deckLength}
-            aria-valuenow={disabled ? 0 : currentIndex + 1}
+            aria-valuenow={currentIndex + 1}
           >
             <div
-              className="h-full bg-accent/70 rounded-full transition-[width] duration-200"
-              style={{ width: `${progress}%` }}
+              className="h-full bg-ink/50 rounded-full transition-[width] duration-200"
+              style={{ width: `${((currentIndex + 1) / deckLength) * 100}%` }}
             />
           </div>
         </div>
@@ -54,10 +87,9 @@ export default function DeckControls({ currentIndex, deckLength, onPrevious, onN
           disabled={single}
           aria-label="Next card"
           title="Next (→)"
-          className="flex items-center justify-center gap-1 h-11 w-11 sm:w-auto sm:px-4 rounded-sm border border-ink/80 bg-ink text-paper font-body text-sm hover:bg-ink/90 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+          className="icon-btn w-11 h-11 border border-rule bg-surface"
         >
-          <span className="hidden sm:inline">Next</span>
-          <ChevronRight size={18} />
+          <ChevronRight size={20} />
         </button>
       </div>
     </div>

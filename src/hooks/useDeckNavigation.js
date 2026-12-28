@@ -176,11 +176,20 @@ export function useDeckNavigation(
   const goNext = useCallback(() => step(1), [step]);
   const goPrevious = useCallback(() => step(-1), [step]);
 
-  /** Jump back to the first card (used by the "start over" action after a full lap). */
-  const restart = useCallback(() => {
-    setDirection("next");
-    currentIdRef.current = orderedIdsRef.current[0] ?? null;
-    setCurrentIndex(0);
+  /**
+   * Open a specific card. If it isn't in the deck yet (the caller is
+   * switching decks, or undoing a tag change that removed it), it opens
+   * as soon as the deck updates.
+   */
+  const goToCard = useCallback((cardId) => {
+    const index = orderedIdsRef.current.indexOf(cardId);
+    if (index === -1) {
+      pendingInitialCardId.current = cardId;
+      return;
+    }
+    setDirection("previous");
+    currentIdRef.current = cardId;
+    setCurrentIndex(index);
     setIsRevealed(false);
   }, []);
 
@@ -212,7 +221,7 @@ export function useDeckNavigation(
     lapCount,
     goNext,
     goPrevious,
-    restart,
+    goToCard,
     toggleReveal,
   };
 }
