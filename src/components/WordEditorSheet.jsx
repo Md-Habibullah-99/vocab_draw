@@ -16,6 +16,7 @@
 import React, { useRef, useState } from "react";
 import { Copy, Trash2 } from "lucide-react";
 import Sheet from "./ui/Sheet";
+import { useConfirm } from "./ui/Confirm";
 import { duplicateKey } from "../utils/duplicates";
 
 const EMPTY = { word: "", meaning: "", example: "", exampleMeaning: "", category: "" };
@@ -35,6 +36,8 @@ function Editor({ editor, cards, categories, onSave, onDelete, onDuplicate, onCl
   const isEdit = editor.mode === "edit";
   const [form, setForm] = useState(() => toForm(isEdit ? editor.card : editor.initial));
   const wordRef = useRef(null);
+  const savedForm = useRef(form); // what closing would go back to
+  const confirm = useConfirm();
 
   const setField = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
   const canSave = form.word.trim() && form.meaning.trim();
@@ -42,18 +45,42 @@ function Editor({ editor, cards, categories, onSave, onDelete, onDuplicate, onCl
     canSave &&
     cards.find((c) => c.id !== editor.card?.id && duplicateKey(c) === duplicateKey(form));
 
+  /** Runs `leave` unless there are unsaved changes the learner wants to keep. */
+  const leaveThen = async (leave) => {
+    const isDirty = Object.keys(EMPTY).some((key) => form[key] !== savedForm.current[key]);
+    if (isDirty) {
+      const ok = await confirm({
+        title: "Discard your changes?",
+        message: "What you typed here hasn't been saved.",
+        confirmLabel: "Discard",
+      });
+      if (!ok) return;
+    }
+    leave();
+  };
+
+  const askDelete = async () => {
+    const ok = await confirm({
+      title: `Delete “${editor.card.word}”?`,
+      message: "The word will be deleted, along with your progress on it.",
+      confirmLabel: "Delete word",
+    });
+    if (ok) onDelete(editor.card);
+  };
+
   const save = (keepOpen) => {
     if (!canSave) return;
     onSave(Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim()])));
     if (!keepOpen) return onClose();
-    setForm({ ...EMPTY, category: form.category });
+    savedForm.current = { ...EMPTY, category: form.category };
+    setForm(savedForm.current);
     wordRef.current?.focus();
   };
 
   return (
     <Sheet
       isOpen
-      onClose={onClose}
+      onClose={() => leaveThen(onClose)}
       title={isEdit ? "Edit word" : "Add a word"}
       footer={
         <>
@@ -111,13 +138,13 @@ function Editor({ editor, cards, categories, onSave, onDelete, onDuplicate, onCl
 
       {isEdit && (
         <div className="flex gap-2 mt-4 pt-3 border-t border-rule">
-          <button type="button" onClick={() => onDuplicate(editor.card)} className="btn btn-ghost flex-1">
+          <button type="button" onClick={() => leaveThen(() => onDuplicate(editor.card))} className="btn btn-ghost flex-1">
             <Copy size={15} />
             Duplicate
           </button>
           <button
             type="button"
-            onClick={() => onDelete(editor.card)}
+            onClick={askDelete}
             className="btn flex-1 text-accent hover:bg-accent/10"
           >
             <Trash2 size={15} />

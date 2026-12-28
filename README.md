@@ -60,7 +60,8 @@ Settings → Restore from backup on the other side.
   (`components/Tour.jsx`). Settings can replay it.
 - **Manage like folders** — open a category to see, rename or delete it.
   Select (or press and hold) words to move, tag or delete many at once.
-  Everything offers Undo.
+  Deleting, merging and other risky steps ask first
+  (`components/ui/Confirm.jsx`), and changes to words also offer Undo.
 - **One word editor** — tap a word on Manage, or the pencil on a card, to
   edit, move, duplicate or delete it.
 - **Ways to set the input format**:

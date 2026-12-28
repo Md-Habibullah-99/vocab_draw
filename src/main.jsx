@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { ToastProvider } from "./components/ui/Toast";
+import { ConfirmProvider } from "./components/ui/Confirm";
 // Self-hosted fonts (only the weights the design uses). Bundled so the
 // app needs no network for them — important for the Android build.
 import "@fontsource/fraunces/500.css";
@@ -29,7 +30,9 @@ root.render(
         call resolves against it automatically. */}
     <BrowserRouter basename={ROUTER_BASENAME}>
       <ToastProvider>
-        <App />
+        <ConfirmProvider>
+          <App />
+        </ConfirmProvider>
       </ToastProvider>
     </BrowserRouter>
   </React.StrictMode>

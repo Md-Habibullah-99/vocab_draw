@@ -13,7 +13,9 @@
  *    whole selection comes along), and a category onto another to merge
  *    them (useCategoryMergeDrag, shared with the Sidebar).
  *
- * Everything that changes words offers Undo, from App.jsx.
+ * Deleting asks first, and so does moving words out of several
+ * categories (they can't be told apart afterwards). Every change also
+ * offers Undo, from App.jsx.
  */
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -32,6 +34,7 @@ import {
 } from "lucide-react";
 import MergeConfirmModal from "./MergeConfirmModal";
 import DeleteCategoryModal from "./DeleteCategoryModal";
+import { useConfirm } from "./ui/Confirm";
 import { CheckMark, MoveSheet, RenameSheet, TagSheet } from "./BulkSheets";
 import { useCategoryMergeDrag } from "../hooks/useCategoryMergeDrag";
 import { useDismiss } from "../hooks/useDismiss";
@@ -78,6 +81,7 @@ export default function ManagePage({
   const [draggingIds, setDraggingIds] = useState(null);
   const [wordsOver, setWordsOver] = useState(null);
   const listRef = useRef(null);
+  const confirm = useConfirm();
 
   const categories = useMemo(() => getCategoryList(cards), [cards]);
   const realCategories = categories.filter((c) => c !== ALL_WORDS_CATEGORY);
@@ -134,6 +138,37 @@ export default function ManagePage({
       return next;
     });
 
+  const moveWords = async (ids, target) => {
+    const moving = cards.filter((c) => ids.includes(c.id) && c.category !== target);
+    const from = new Set(moving.map((c) => c.category));
+    if (from.size > 1) {
+      const ok = await confirm({
+        title: `Move ${plural(moving.length)}?`,
+        message: `They come from ${from.size} different categories and will all go to “${target}”. You won't be able to see which category each one was in.`,
+        confirmLabel: "Move",
+      });
+      if (!ok) return;
+    }
+    onMoveCards(ids, target);
+    setSheet(null);
+    stopSelecting();
+  };
+
+  const deleteSelected = async () => {
+    const names = selected.slice(0, 3).map((c) => `“${c.word}”`);
+    const more = selected.length - names.length;
+    const ok = await confirm({
+      title: `Delete ${plural(selected.length)}?`,
+      message: `${names.join(", ")}${more ? ` and ${more} more` : ""} will be deleted, along with your progress on ${
+        selected.length === 1 ? "it" : "them"
+      }.`,
+      confirmLabel: `Delete ${plural(selected.length)}`,
+    });
+    if (!ok) return;
+    onDeleteCards(selected.map((c) => c.id));
+    stopSelecting();
+  };
+
   const startDraggingWord = (e, card) => {
     const ids = selectedIds.has(card.id) ? selected.map((c) => c.id) : [card.id];
     e.dataTransfer.effectAllowed = "move";
@@ -164,9 +199,8 @@ export default function ManagePage({
       onDragLeave: () => setWordsOver((prev) => (prev === target ? null : prev)),
       onDrop: (e) => {
         e.preventDefault();
-        onMoveCards(draggingIds, target);
+        moveWords(draggingIds, target);
         stopDraggingWords();
-        stopSelecting();
       },
     };
   };
@@ -407,10 +441,7 @@ export default function ManagePage({
                   Icon={Trash2}
                   danger
                   disabled={!selected.length}
-                  onClick={() => {
-                    onDeleteCards(selected.map((c) => c.id));
-                    stopSelecting();
-                  }}
+                  onClick={deleteSelected}
                 >
                   Delete{selected.length > 0 && ` ${selected.length}`}
                 </BulkButton>
@@ -424,11 +455,7 @@ export default function ManagePage({
         <MoveSheet
           count={selected.length}
           categories={realCategories.filter((c) => c !== category || search)}
-          onMove={(target) => {
-            onMoveCards(selected.map((c) => c.id), target);
-            setSheet(null);
-            stopSelecting();
-          }}
+          onMove={(target) => moveWords(selected.map((c) => c.id), target)}
           onClose={() => setSheet(null)}
         />
       )}

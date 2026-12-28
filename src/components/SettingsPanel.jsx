@@ -55,6 +55,7 @@ import {
   Compass,
 } from "lucide-react";
 import { ConfirmSheet } from "./ui/Sheet";
+import { useConfirm } from "./ui/Confirm";
 import { useToast } from "./ui/Toast";
 import { useDismiss } from "../hooks/useDismiss";
 import { EXPORT_SCOPES, buildTextExport, buildJsonExport, suggestExportFilename } from "../utils/exportWords";
@@ -105,6 +106,15 @@ export default function SettingsPanel({
   onReplayTour,
 }) {
   const toast = useToast();
+  const confirm = useConfirm();
+  const askClearHistory = async () => {
+    const ok = await confirm({
+      title: "Clear history?",
+      message: "The list of recently viewed words will be emptied. Your words and progress stay.",
+      confirmLabel: "Clear history",
+    });
+    if (ok) onClearHistory();
+  };
   useDismiss(isOpen, onClose);
   const [exportScope, setExportScope] = useState(EXPORT_SCOPES.ALL);
   const [showHistory, setShowHistory] = useState(false);
@@ -400,7 +410,7 @@ export default function SettingsPanel({
                       </ul>
                       <button
                         type="button"
-                        onClick={onClearHistory}
+                        onClick={askClearHistory}
                         className="text-xs text-ink/65 hover:text-accent text-left"
                       >
                         Clear history

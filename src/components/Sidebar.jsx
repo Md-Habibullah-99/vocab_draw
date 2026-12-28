@@ -39,6 +39,7 @@ import { tagLabel, ALL_WORDS_CATEGORY, UNREAD_TAG_ID } from "../utils/categoryTr
 import { useCategoryMergeDrag } from "../hooks/useCategoryMergeDrag";
 import { useDismiss } from "../hooks/useDismiss";
 import { ConfirmSheet } from "./ui/Sheet";
+import { useConfirm } from "./ui/Confirm";
 import MergeConfirmModal from "./MergeConfirmModal";
 
 export default function Sidebar({
@@ -118,9 +119,22 @@ export default function Sidebar({
     setCategoryMenuOpenFor(null);
   };
 
-  const confirmMerge = () => {
-    if (mergeTargetFor && mergeInputValue.trim()) {
-      onMergeCategory(mergeTargetFor, mergeInputValue.trim());
+  const confirm = useConfirm();
+  const confirmMerge = async () => {
+    const from = mergeTargetFor;
+    const name = mergeInputValue.trim();
+    if (from && name && name !== from) {
+      const existing = categories.find((c) => c !== from && c.toLowerCase() === name.toLowerCase());
+      if (existing === ALL_WORDS_CATEGORY) return;
+      if (existing) {
+        const ok = await confirm({
+          title: "Merge categories?",
+          message: `You already have “${existing}”. Every word in “${from}” will move there, and “${from}” will be removed.`,
+          confirmLabel: "Merge",
+        });
+        if (!ok) return;
+      }
+      onMergeCategory(from, existing || name);
     }
     setMergeTargetFor(null);
     setMergeInputValue("");

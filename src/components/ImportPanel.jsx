@@ -41,6 +41,7 @@ import { detectFormat } from "../utils/detectFormat";
 import { SEPARATOR_CHOICES } from "../utils/smartParser";
 import RegexHighlightPreview from "./RegexHighlightPreview";
 import FormatBuilder from "./FormatBuilder";
+import { useConfirm } from "./ui/Confirm";
 
 const PREVIEW_COUNT = 5;
 
@@ -122,6 +123,28 @@ export default function ImportPanel({
   onAddSingleWord,
 }) {
   const [text, setText] = useState("");
+  const confirm = useConfirm();
+  const askClearText = async () => {
+    // The sample is one tap away, so losing it doesn't matter.
+    const ok =
+      text === SAMPLE_TEXT ||
+      (await confirm({
+        title: "Clear your list?",
+        message: "The text in the box will be removed. Words you already added stay.",
+        confirmLabel: "Clear",
+      }));
+    if (!ok) return;
+    setText("");
+    setError(null);
+  };
+  const askDeleteFormat = async (profile) => {
+    const ok = await confirm({
+      title: "Delete saved format?",
+      message: `“${profile.name}” will be deleted. Your words aren't affected.`,
+      confirmLabel: "Delete format",
+    });
+    if (ok) onDeleteFormatProfile?.(profile.id);
+  };
   const [error, setError] = useState(null);
   const [formatMode, setFormatMode] = useState("preset"); // 'easy' | 'preset' | 'regex' | 'builder'
   const [preset, setPreset] = useState("smart");
@@ -377,10 +400,7 @@ export default function ImportPanel({
               {text ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setText("");
-                    setError(null);
-                  }}
+                  onClick={askClearText}
                   className="btn btn-ghost px-3 ml-auto"
                 >
                   <X size={15} />
@@ -749,7 +769,7 @@ export default function ImportPanel({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onDeleteFormatProfile?.(p.id)}
+                        onClick={() => askDeleteFormat(p)}
                         aria-label={`Delete ${p.name}`}
                         className="p-1 text-ink/65 hover:text-accent"
                       >
