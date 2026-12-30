@@ -43,6 +43,7 @@ import { useToast } from "./components/ui/Toast";
 
 import { useFlashcards } from "./hooks/useFlashcards";
 import { useDeckNavigation } from "./hooks/useDeckNavigation";
+import { useCloudBackup } from "./hooks/useCloudBackup";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { dismissTop } from "./hooks/useDismiss";
 import {
@@ -96,6 +97,7 @@ export default function App() {
     updateCard,
     updateSetting,
     resetAll,
+    replaceAll,
     addCard,
     updateCards,
     mergeCategory,
@@ -109,6 +111,8 @@ export default function App() {
     recordView,
     clearHistory,
   } = useFlashcards();
+
+  const cloud = useCloudBackup({ cards, tags, formatProfiles, settings, history }, replaceAll);
 
   const toast = useToast();
   const navigate = useNavigate();
@@ -364,6 +368,16 @@ export default function App() {
     toast({ message: `Added ${count} word${count === 1 ? "" : "s"}` });
   };
 
+  /** After a cloud restore has replaced everything. */
+  const handleCloudRestored = (undo) => {
+    setIsSettingsOpen(false);
+    setPendingImport(null);
+    setActiveCategory(ALL_WORDS_CATEGORY);
+    setActiveTag("all");
+    navigate("/");
+    toast({ message: "Backup restored", duration: 8000, action: { label: "Undo", onClick: undo } });
+  };
+
   const handleConfirmDuplicateReview = (skipIds) => {
     const { cards: allParsedCards, mode } = pendingImport;
     const cardsToCommit = allParsedCards.filter((c) => !skipIds.has(c.id));
@@ -472,6 +486,8 @@ export default function App() {
                 setIsSettingsOpen(false);
                 handleIncomingCards(restoredCards, "restore");
               }}
+              cloud={cloud}
+              onCloudRestored={handleCloudRestored}
               showDuplicateReview={showDuplicateReview}
               pendingImport={pendingImport}
               onConfirmDuplicateReview={handleConfirmDuplicateReview}
@@ -530,6 +546,9 @@ export default function App() {
                 onDeleteFormatProfile={deleteFormatProfile}
                 onImport={(newCards) => handleIncomingCards(newCards, "import")}
                 onAddSingleWord={() => openAddWord("")}
+                onRestoreFromCloud={
+                  cloud.available && !hasExistingCards ? () => setIsSettingsOpen(true) : undefined
+                }
               />
             }
           />

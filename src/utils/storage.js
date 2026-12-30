@@ -20,6 +20,7 @@ const KEYS = {
   FORMAT_PROFILES: "flashcards.formatProfiles.v1",
   HISTORY: "flashcards.history.v1",
   POSITION: "flashcards.position.v1",
+  CLOUD: "flashcards.cloud.v1",
 };
 
 /** Default settings used the very first time the app loads. */
@@ -32,6 +33,9 @@ export const DEFAULT_SETTINGS = {
   shuffleMode: false,
   reverseFlashcardMode: false, // when true, Flashcard shows meaning on front, word+example on back
 };
+
+/** crypto.randomUUID is missing on http:// pages and older WebViews. */
+export const randomId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
 function safeParse(rawValue, fallback) {
   if (rawValue === null) return fallback;
@@ -49,7 +53,7 @@ function safeParse(rawValue, fallback) {
  * (singular, one value). The current shape is `statuses: string[]`
  * (zero or more tag ids). 'unmarked' simply becomes an empty array.
  */
-function migrateCard(card) {
+export function migrateCard(card) {
   if (Array.isArray(card.statuses)) return card; // already current shape
   const { status, ...rest } = card;
   const statuses = status && status !== "unmarked" ? [status] : [];
@@ -143,6 +147,25 @@ export function savePosition(position) {
     localStorage.setItem(KEYS.POSITION, JSON.stringify(position));
   } catch (err) {
     console.error("Failed to save study position to localStorage.", err);
+  }
+}
+
+/**
+ * This device's cloud backup sign-in (see hooks/useCloudBackup.js). Holds a
+ * session token, never the password. clearAllData leaves it alone: clearing
+ * the words shouldn't sign the learner out of the place they can get
+ * them back from.
+ */
+export function loadCloudState() {
+  const saved = safeParse(localStorage.getItem(KEYS.CLOUD), null);
+  return { email: null, token: null, auto: true, deviceId: randomId(), ...saved };
+}
+
+export function saveCloudState(state) {
+  try {
+    localStorage.setItem(KEYS.CLOUD, JSON.stringify(state));
+  } catch (err) {
+    console.error("Failed to save the cloud sign-in to localStorage.", err);
   }
 }
 

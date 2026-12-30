@@ -30,10 +30,11 @@
  *  - onSaveFormatProfile: (profile) => void
  *  - onDeleteFormatProfile: (profileId) => void
  *  - onAddSingleWord: () => void — opens the one-word editor
+ *  - onRestoreFromCloud: () => void — set only while there are no words yet
  */
 
 import React, { useState, useRef, useMemo, useEffect, useDeferredValue } from "react";
-import { ArrowLeftRight, Upload, ChevronDown, Save, Trash2, AlertCircle, Plus, Sparkles, X } from "lucide-react";
+import { ArrowLeftRight, Upload, ChevronDown, Cloud, Save, Trash2, AlertCircle, Plus, Sparkles, X } from "lucide-react";
 import { parseWithProfile, PRESETS } from "../utils/formatProfiles";
 import { readTextFile, extractPdfText, readJsonFile, getFileExtension } from "../utils/fileImport";
 import { SEPARATOR_OPTIONS, buildEasyProfile, describeEasyProfile } from "../utils/easyFormatBuilder";
@@ -121,6 +122,7 @@ export default function ImportPanel({
   onSaveFormatProfile,
   onDeleteFormatProfile,
   onAddSingleWord,
+  onRestoreFromCloud,
 }) {
   const [text, setText] = useState("");
   const confirm = useConfirm();
@@ -369,6 +371,13 @@ export default function ImportPanel({
               One word
             </button>
           </div>
+
+          {onRestoreFromCloud && (
+            <button type="button" onClick={onRestoreFromCloud} className="btn btn-outline w-full mb-4">
+              <Cloud size={16} />
+              Sign in to restore your words
+            </button>
+          )}
 
           <div data-tour="paste" className="panel overflow-hidden focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
             <textarea

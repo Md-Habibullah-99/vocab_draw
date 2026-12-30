@@ -25,7 +25,8 @@
  * title and Settings.
  *  - isSettingsOpen / onOpenSettings / onCloseSettings
  *  - settings, onUpdateSetting, onResetData, cards, categories, tags,
- *    history, onClearHistory, onOpenCard, onReplayTour, onRestoreBackup: forwarded
+ *    history, onClearHistory, onOpenCard, onReplayTour, onRestoreBackup,
+ *    cloud, onCloudRestored: forwarded
  *    straight through to SettingsPanel
  *  - showDuplicateReview, pendingImport, onConfirmDuplicateReview,
  *    onCancelDuplicateReview: forwarded to DuplicateReviewPanel
@@ -60,12 +61,16 @@ export default function Layout({
   onOpenCard,
   onReplayTour,
   onRestoreBackup,
+  cloud,
+  onCloudRestored,
   showDuplicateReview,
   pendingImport,
   onConfirmDuplicateReview,
   onCancelDuplicateReview,
 }) {
   const showNav = !showDuplicateReview;
+  const backupStopped =
+    !!cloud.email && cloud.auto && !!cloud.error && cloud.error.code !== "network";
   const items = NAV_ITEMS.filter((item) => !item.needsCards || hasCards);
 
   return (
@@ -102,11 +107,12 @@ export default function Layout({
           <button
             type="button"
             onClick={onOpenSettings}
-            aria-label="Open settings"
+            aria-label={backupStopped ? "Open settings (backup needs attention)" : "Open settings"}
             title="Settings"
-            className="icon-btn -mr-2"
+            className="icon-btn relative -mr-2"
           >
             <SettingsIcon size={19} />
+            {backupStopped && <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-accent" />}
           </button>
         </div>
       </header>
@@ -182,6 +188,8 @@ export default function Layout({
         onOpenCard={onOpenCard}
         onReplayTour={onReplayTour}
         onRestoreBackup={onRestoreBackup}
+        cloud={cloud}
+        onCloudRestored={onCloudRestored}
       />
     </div>
   );

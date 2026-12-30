@@ -1,9 +1,9 @@
 # Vocabulary Drawer — PDF-to-Flashcard Generator
 
-A fully client-side flashcard app for language learners. No backend, no
-API calls — vocabulary text is parsed in the browser (or ahead of time
-with the included Python script), and all progress is saved to
-`localStorage`.
+A client-side flashcard app for language learners. Vocabulary text is parsed in the browser (or ahead of time with the
+included Python script), and all progress is saved to `localStorage`.
+Learners can optionally create an account to back up online, through the
+small backend in `api/`.
 
 ## Setup
 
@@ -46,6 +46,39 @@ App icon and splash are generated from `assets/` with
 The app's saved words live inside the app, separate from the website's
 browser storage. To move words between them, use Settings → Export, then
 Settings → Restore from backup on the other side.
+
+## Cloud backup
+
+Settings → Cloud backup. Learners create an account with an email and
+password; the app then saves words, tags, saved formats and settings a few
+seconds after each change. On a new phone, signing in offers to restore
+them. Recently viewed words aren't included.
+
+    app and website  →  api/ (on Vercel)  →  MongoDB Atlas
+
+The database password lives only on the server. Never put it in the app or
+in GitHub: anyone can unpack an APK. Each device keeps its last 7 daily
+backups, and an empty deck is never backed up. The server sends no emails,
+so a forgotten password is reset with the recovery code shown at sign-up.
+
+### Putting the server online (once)
+
+1. **Atlas → Database & Network Access**: give the database user a new
+   password, and allow network access from anywhere (`0.0.0.0/0`; Vercel has
+   no fixed address, so the password is what protects the database).
+2. **Atlas → Connect → Drivers**: copy the connection string and put the
+   password in it.
+3. **Vercel → Add New → Project**: import this repository and leave the
+   settings as they are. Add the environment variable `MONGODB_URI` with the
+   connection string. Deploy. This publishes the website and the backend
+   together, and every push to GitHub updates both.
+4. Open `https://YOUR-PROJECT.vercel.app/api`. It says whether it works, or
+   what to fix.
+5. For the Android app, copy `.env.example` to `.env`, set `VITE_API_URL` to
+   the address without `/api`, and build the app again.
+
+To run it all locally: `MONGODB_URI=… npm run api` in one terminal and
+`npm run dev` in another.
 
 ## Features
 
@@ -147,6 +180,7 @@ Settings → Restore from backup on the other side.
 ## Project structure
 
 ```
+api/index.js                   Backend: accounts and backups in MongoDB
 parser.py                      Standalone Python parser (numbered text -> JSON)
 src/
   utils/
@@ -160,10 +194,12 @@ src/
     duplicates.js                Word+meaning duplicate detection (category/tags ignored)
     categoryTree.js              Categories, tags, multi-tag toggling, category merge, derived "unread"
     detectFormat.js              Guesses the layout of pasted text
+    cloudApi.js                  Calls the backup server
     native.js, theme.js          Android/browser differences; light/dark theme
     storage.js                   localStorage read/write + old-data migration
   hooks/
     useFlashcards.js             Cards, tags, format profiles, history, marking engine, persistence
+    useCloudBackup.js            When to back up, restore, and what must never be overwritten
     useDeckNavigation.js         Active deck position, shuffle, reveal-reset
     useKeyboardShortcuts.js      Space/Enter to flip, arrows to navigate, G/L to grade
     useDismiss.js                Escape / Android back close the topmost overlay
@@ -175,6 +211,8 @@ src/
     WordEditorSheet.jsx          Add / edit one word
     ui/                          Sheet (dialogs), Toast (messages with Undo)
     SettingsPanel.jsx            Slide-in settings drawer: preferences, export, restore, history, reset
+    CloudBackupPanel.jsx         Settings → Cloud backup
+    CloudAccountSheet.jsx        Sign in, create account, forgotten password
     Tour.jsx                     Guided tour, one per page
     BulkSheets.jsx               Move / tag / rename dialogs for Manage
     ImportPanel.jsx              Presets/Questions/Build your own/Regex format selection + paste/file import

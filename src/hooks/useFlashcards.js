@@ -210,6 +210,15 @@ export function useFlashcards() {
     setSettings((prev) => ({ ...prev, [key]: value }));
   }, []);
 
+  /** Swaps in a complete snapshot (cloud restore, and its undo). */
+  const replaceAll = useCallback((data) => {
+    setCards(data.cards);
+    setTags(data.tags);
+    setFormatProfiles(data.formatProfiles);
+    setSettings(data.settings);
+    setHistory(data.history);
+  }, []);
+
   /** Wipes all cards, tags, format profiles, and history, and resets settings — used by the Reset Data control. */
   const resetAll = useCallback(() => {
     clearAllData();
@@ -382,6 +391,7 @@ export function useFlashcards() {
     updateCard,
     updateSetting,
     resetAll,
+    replaceAll,
     addCard,
     updateCards,
     mergeCategory,

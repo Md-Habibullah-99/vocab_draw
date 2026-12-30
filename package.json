@@ -2,12 +2,13 @@
   "name": "vocabulary-drawer",
   "homepage": "https://md-habibullah-99.github.io/vocab_draw/",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "build:android": "vite build --mode android && npx cap sync android",
+    "api": "node scripts/local-api.js",
     "preview": "vite preview",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist"
@@ -26,6 +27,7 @@
     "@fontsource/inter": "^5.3.1",
     "gh-pages": "^6.3.0",
     "lucide-react": "^0.383.0",
+    "mongodb": "^7.10.1",
     "pdfjs-dist": "^6.0.227",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",

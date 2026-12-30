@@ -6,6 +6,7 @@
  * catalog-drawer metaphor used throughout the app.
  *
  * Sections:
+ *  - Cloud backup — see CloudBackupPanel.jsx
  *  - Appearance — system / light / dark theme
  *  - Study preferences (reset-on-navigation, audio, shuffle, reverse)
  *  - Export — download the word list as .txt or .json, scoped to
@@ -33,6 +34,8 @@
  *  - history: [{cardId, word, meaning, category, viewedAt}], most recent first
  *  - onClearHistory: () => void
  *  - onRestoreBackup: (cards: Array) => void — called with parsed cards from an uploaded backup file
+ *  - cloud: what useCloudBackup returns
+ *  - onCloudRestored: (undo) => void
  *  - onReplayTour: () => void — shows the guided tour again
  *  - onOpenCard: (cardId) => void — jumps to a card in the study view (tapping a history entry)
  */
@@ -57,6 +60,8 @@ import {
 import { ConfirmSheet } from "./ui/Sheet";
 import { useConfirm } from "./ui/Confirm";
 import { useToast } from "./ui/Toast";
+import Switch from "./ui/Switch";
+import CloudBackupPanel from "./CloudBackupPanel";
 import { useDismiss } from "../hooks/useDismiss";
 import { EXPORT_SCOPES, buildTextExport, buildJsonExport, suggestExportFilename } from "../utils/exportWords";
 import { parseBackupFile } from "../utils/backupImport";
@@ -104,6 +109,8 @@ export default function SettingsPanel({
   onRestoreBackup,
   onOpenCard,
   onReplayTour,
+  cloud,
+  onCloudRestored,
 }) {
   const toast = useToast();
   const confirm = useConfirm();
@@ -195,6 +202,10 @@ export default function SettingsPanel({
               <Compass size={16} className="text-ink/65" />
               Show me how the app works
             </button>
+
+            {cloud.available && (
+              <CloudBackupPanel cloud={cloud} wordCount={cards.length} onRestored={onCloudRestored} />
+            )}
 
             {/* ----- Appearance ----- */}
             <div className="panel p-4">
@@ -447,7 +458,10 @@ export default function SettingsPanel({
         confirmLabel="Delete everything"
       >
         This removes all {cards.length} words, your tags and progress, saved formats, and history from this
-        device. It can't be undone, so export a backup first if you might want them back.
+        device.{" "}
+        {cloud.email
+          ? "Backups in your account stay there."
+          : "It can't be undone, so make a backup first if you might want them back."}
       </ConfirmSheet>
     </>
   );
@@ -465,28 +479,6 @@ function ToggleRow({ Icon, title, description, checked, onChange }) {
         <p className="font-body text-xs text-ink/65 mt-0.5">{description}</p>
       </div>
     </div>
-  );
-}
-
-/** A small accessible toggle switch, styled to match the ink/accent palette. */
-function Switch({ checked, onChange, label }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={`relative w-10 h-6 rounded-full before:absolute before:-inset-2.5 before:content-[''] transition-colors flex-shrink-0 ${
-        checked ? "bg-accent" : "bg-ink/25"
-      }`}
-    >
-      <span
-        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-surface shadow-sm transition-transform ${
-          checked ? "translate-x-4" : "translate-x-0"
-        }`}
-      />
-    </button>
   );
 }
 
