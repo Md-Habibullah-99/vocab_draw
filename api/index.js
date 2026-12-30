@@ -26,6 +26,7 @@ const SESSION_DAYS = 365;
 const KEEP_PER_DEVICE = 7;
 const KEEP_PER_USER = 28;
 const COPIES = "daily"; // deviceId of the copies this server makes itself
+const DELETE_AFTER_DAYS = 30; // until then, signing in brings a deleted account back
 const MAX_BODY = 4 * 1024 * 1024; // Vercel refuses anything over 4.5 MB
 const LIMIT_WINDOW = 15 * 60 * 1000;
 
@@ -65,6 +66,10 @@ async function connect() {
       db.collection("sessions").createIndex({ userId: 1 }),
       db.collection("limits").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
       db.collection("backups").createIndex({ userId: 1, savedAt: -1 }),
+      // Only deleted accounts have a purgeAt: MongoDB then removes them by itself.
+      ...["users", "decks", "backups"].map((name) =>
+        db.collection(name).createIndex({ purgeAt: 1 }, { expireAfterSeconds: 0 }),
+      ),
     ]);
     return db;
   } catch (err) {
@@ -109,8 +114,8 @@ function readEmail(body) {
   return email;
 }
 
-function readNewPassword(body) {
-  const password = readText(body, "password", 200);
+function readNewPassword(body, key = "password") {
+  const password = readText(body, key, 200);
   if (password.length < 8) throw new ApiError("weak_password");
   return password;
 }
@@ -126,19 +131,61 @@ async function limit(db, name, max) {
   if (entry.count > max) throw new ApiError("too_many_attempts", 429);
 }
 
-async function startSession(db, userId) {
+const readDevice = (body) => (typeof body.device === "string" && body.device ? body.device.slice(0, 60) : undefined);
+
+async function startSession(db, userId, body) {
   const token = randomBytes(32).toString("base64url");
   await db
     .collection("sessions")
-    .insertOne({ _id: sha256(token), userId, expiresAt: new Date(Date.now() + SESSION_DAYS * DAY) });
+    .insertOne({
+      _id: sha256(token),
+      userId,
+      device: readDevice(body),
+      seenAt: new Date(),
+      expiresAt: new Date(Date.now() + SESSION_DAYS * DAY),
+    });
   return token;
+}
+
+/** For the list of devices. At most one write a day for each of them. */
+async function noteSeen(db, { sessionId, device, seenAt }, body) {
+  const current = readDevice(body);
+  if (Date.now() - (seenAt?.getTime() || 0) < DAY && (device || !current)) return;
+  const seen = { seenAt: new Date(), ...(current && { device: current }) };
+  await db.collection("sessions").updateOne({ _id: sessionId }, { $set: seen });
+}
+
+/** The account as it's found by signing in; too late once it's being removed. */
+async function findUser(db, email) {
+  const user = await db.collection("users").findOne({ email });
+  return user?.purgeAt <= new Date() ? null : user;
+}
+
+/** Signing in to a deleted account brings it back. */
+async function keepAccount(db, user) {
+  if (!user.purgeAt) return;
+  const keep = { $unset: { purgeAt: "" } };
+  await db.collection("decks").updateOne({ _id: user._id }, keep);
+  await db.collection("backups").updateMany({ userId: user._id }, keep);
+  await db.collection("users").updateOne({ _id: user._id }, keep);
 }
 
 async function requireUser(db, req) {
   const token = /^Bearer (.+)$/.exec(req.headers.authorization || "")?.[1];
   const session = token && (await db.collection("sessions").findOne({ _id: sha256(token), expiresAt: { $gt: new Date() } }));
   if (!session) throw new ApiError("signin", 401);
-  return { userId: session.userId, sessionId: session._id };
+  const { _id: sessionId, userId, email, name, device, seenAt } = session;
+  return { sessionId, userId, email, name, device, seenAt };
+}
+
+/** For changes to the account itself: being signed in isn't enough. */
+async function requirePassword(db, req, body) {
+  const session = await requireUser(db, req);
+  const password = readText(body, "password", 200);
+  await limit(db, `password:${session.userId}`, 10);
+  const user = await db.collection("users").findOne({ _id: session.userId });
+  if (!(await secretMatches(password, user?.password))) throw new ApiError("wrong_password", 403);
+  return session;
 }
 
 function backupId(body) {
@@ -205,7 +252,7 @@ const ACTIONS = {
       if (err.code === 11000) throw new ApiError("email_taken", 409);
       throw err;
     }
-    return { email, token: await startSession(db, user._id), recoveryCode };
+    return { email, token: await startSession(db, user._id, body), recoveryCode };
   },
 
   async signIn({ db, body, ip }) {
@@ -213,9 +260,10 @@ const ACTIONS = {
     const password = readText(body, "password", 200);
     await limit(db, `signin-ip:${ip}`, 60);
     await limit(db, `signin:${email}`, 10);
-    const user = await db.collection("users").findOne({ email });
+    const user = await findUser(db, email);
     if (!(await secretMatches(password, user?.password))) throw new ApiError("wrong_password", 403);
-    return { email, token: await startSession(db, user._id) };
+    await keepAccount(db, user);
+    return { email, name: user.name, token: await startSession(db, user._id, body), restored: !!user.purgeAt };
   },
 
   /** Forgotten password. Signs out every device and issues a new code. */
@@ -225,7 +273,7 @@ const ACTIONS = {
     const password = readNewPassword(body);
     await limit(db, `reset-ip:${ip}`, 30);
     await limit(db, `reset:${email}`, 10);
-    const user = await db.collection("users").findOne({ email });
+    const user = await findUser(db, email);
     if (!(await secretMatches(code, user?.recovery))) throw new ApiError("wrong_code", 403);
     const recoveryCode = newRecoveryCode();
     await db.collection("users").updateOne(
@@ -233,7 +281,8 @@ const ACTIONS = {
       { $set: { password: await hashSecret(password), recovery: await hashSecret(plainCode(recoveryCode)) } },
     );
     await db.collection("sessions").deleteMany({ userId: user._id });
-    return { email, token: await startSession(db, user._id), recoveryCode };
+    await keepAccount(db, user);
+    return { email, name: user.name, token: await startSession(db, user._id, body), recoveryCode };
   },
 
   async signOut({ db, req }) {
@@ -242,15 +291,80 @@ const ACTIONS = {
     return {};
   },
 
-  async deleteAccount({ db, req, body }) {
-    const { userId } = await requireUser(db, req);
-    await limit(db, `delete:${userId}`, 10);
+  async accountInfo({ db, req }) {
+    const { userId, sessionId } = await requireUser(db, req);
     const user = await db.collection("users").findOne({ _id: userId });
-    if (!(await secretMatches(readText(body, "password", 200), user?.password))) throw new ApiError("wrong_password", 403);
-    await db.collection("decks").deleteOne({ _id: userId });
-    await db.collection("backups").deleteMany({ userId });
+    if (!user) throw new ApiError("signin", 401);
+    const sessions = await db
+      .collection("sessions")
+      .find({ userId, expiresAt: { $gt: new Date() } })
+      .sort({ seenAt: -1 })
+      .toArray();
+    return {
+      createdAt: user.createdAt,
+      // The ids are hashes of the tokens, so they can't be used to sign in.
+      devices: sessions.map(({ _id, device, seenAt }) => ({ id: _id, device, seenAt, isThis: _id === sessionId })),
+    };
+  },
+
+  /** Signs out device `id`, or without it all devices but this one. */
+  async signOutDevices({ db, req, body }) {
+    const { userId, sessionId } = await requireUser(db, req);
+    const which = body.id === undefined ? { $ne: sessionId } : readText(body, "id", 64);
+    await db.collection("sessions").deleteMany({ userId, _id: which });
+    return {};
+  },
+
+  /** An empty name removes it. */
+  async changeName({ db, req, body }) {
+    const { userId } = await requireUser(db, req);
+    if (typeof body.name !== "string" || body.name.length > 60) throw new ApiError("bad_request");
+    const name = body.name.trim();
+    await db.collection("users").updateOne({ _id: userId }, { $set: { name } });
+    await db.collection("sessions").updateMany({ userId }, { $set: { name } }); // see changeEmail
+    return { name };
+  },
+
+  /** Signs out the other devices, in case someone else knew the old password. */
+  async changePassword({ db, req, body }) {
+    const newPassword = readNewPassword(body, "newPassword");
+    const { userId, sessionId } = await requirePassword(db, req, body);
+    await db.collection("users").updateOne({ _id: userId }, { $set: { password: await hashSecret(newPassword) } });
+    await db.collection("sessions").deleteMany({ userId, _id: { $ne: sessionId } });
+    return {};
+  },
+
+  async changeEmail({ db, req, body }) {
+    const email = readEmail(body);
+    const { userId } = await requirePassword(db, req, body);
+    try {
+      await db.collection("users").updateOne({ _id: userId }, { $set: { email } });
+    } catch (err) {
+      if (err.code === 11000) throw new ApiError("email_taken", 409);
+      throw err;
+    }
+    // `sync` passes it on from here, so the other devices show it too.
+    await db.collection("sessions").updateMany({ userId }, { $set: { email } });
+    return { email };
+  },
+
+  /** The old code stops working. */
+  async newRecoveryCode({ db, req, body }) {
+    const { userId } = await requirePassword(db, req, body);
+    const recoveryCode = newRecoveryCode();
+    const recovery = await hashSecret(plainCode(recoveryCode));
+    await db.collection("users").updateOne({ _id: userId }, { $set: { recovery } });
+    return { recoveryCode };
+  },
+
+  /** Signs out everywhere now, and removes everything after DELETE_AFTER_DAYS. */
+  async deleteAccount({ db, req, body }) {
+    const { userId } = await requirePassword(db, req, body);
+    const purge = { $set: { purgeAt: new Date(Date.now() + DELETE_AFTER_DAYS * DAY) } };
+    await db.collection("users").updateOne({ _id: userId }, purge);
     await db.collection("sessions").deleteMany({ userId });
-    await db.collection("users").deleteOne({ _id: userId });
+    await db.collection("decks").updateOne({ _id: userId }, purge);
+    await db.collection("backups").updateMany({ userId }, purge);
     return {};
   },
 
@@ -267,17 +381,20 @@ const ACTIONS = {
   /**
    * Applies `changes` made on version `rev` and answers with the new
    * version. If other devices got there first, the whole deck comes along.
-   * Asking without changes only costs two small reads.
+   * Asking without changes only costs two small reads. `email` and
+   * `name` are only there if they were changed since this device signed in.
    */
   async sync({ db, req, body }) {
-    const { userId } = await requireUser(db, req);
+    const session = await requireUser(db, req);
+    const { userId, email, name } = session;
+    await noteSeen(db, session, body);
     const { rev, changes } = body;
     if (!Number.isInteger(rev)) throw new ApiError("bad_request");
     const decks = db.collection("decks");
 
     if (!changes) {
       const current = await decks.findOne({ _id: userId }, { projection: { rev: 1 } });
-      if (current?.rev === rev) return { rev };
+      if (current?.rev === rev) return { rev, email, name };
     } else if (!isValidChanges(changes)) {
       throw new ApiError("bad_request");
     }
@@ -294,7 +411,7 @@ const ACTIONS = {
       }
       const current = await unpack(saved.data);
       const currentRev = saved.rev;
-      if (!changes) return { rev: currentRev, deck: current };
+      if (!changes) return { rev: currentRev, deck: current, email, name };
 
       const next = applyChanges(current, changes);
       const json = JSON.stringify(next);
@@ -312,7 +429,7 @@ const ACTIONS = {
           data: saved.data.buffer,
         });
       }
-      return currentRev === rev ? { rev: deck.rev } : { rev: deck.rev, deck: next };
+      return { rev: deck.rev, deck: currentRev === rev ? undefined : next, email, name };
     }
     throw new ApiError("busy", 503);
   },

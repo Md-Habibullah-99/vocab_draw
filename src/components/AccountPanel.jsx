@@ -1,17 +1,18 @@
 /**
  * AccountPanel.jsx
  * -----------------
- * Settings → Account: sign in, sync status, earlier copies, sign out. The
- * work happens in hooks/useCloudSync.js.
+ * Settings → Account: sign in, sync status, earlier copies, sign out.
+ * Password, email and so on are in ManageAccountSheet.jsx; the work happens
+ * in hooks/useCloudSync.js.
  *
  * Props:
  *  - cloud: what useCloudSync returns
  *  - onRestored: (undo: () => void) => void — after going back to a copy
  */
 import React, { useState } from "react";
-import { AlertCircle, ChevronRight, Cloud, History } from "lucide-react";
+import { AlertCircle, ChevronRight, Cloud, History, UserCog } from "lucide-react";
+import ManageAccountSheet from "./ManageAccountSheet";
 import SignInSheet from "./SignInSheet";
-import PasswordField from "./ui/PasswordField";
 import Sheet from "./ui/Sheet";
 import { useConfirm } from "./ui/Confirm";
 import { useToast } from "./ui/Toast";
@@ -23,7 +24,7 @@ export default function AccountPanel({ cloud, onRestored }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [signInMode, setSignInMode] = useState(null); // open sheet: "signIn" | "signUp"
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [isManaging, setIsManaging] = useState(false);
   const [copies, setCopies] = useState(null); // shown in the sheet; null = closed
   const { email, busy, error } = cloud;
 
@@ -72,7 +73,8 @@ export default function AccountPanel({ cloud, onRestored }) {
 
       {email ? (
         <>
-          <p className="text-sm text-ink truncate">{email}</p>
+          {cloud.name && <p className="text-sm font-medium text-ink truncate">{cloud.name}</p>}
+          <p className={`text-sm truncate ${cloud.name ? "text-ink/75" : "text-ink"}`}>{email}</p>
           <p className="text-xs text-ink/65 mb-3" role="status">
             {status()}
           </p>
@@ -80,24 +82,18 @@ export default function AccountPanel({ cloud, onRestored }) {
             <History size={14} />
             Earlier copies
           </button>
-          <div className="mt-2 flex justify-between text-xs text-ink/65">
-            <button
-              type="button"
-              onClick={() => cloud.signOut().catch(() => {})}
-              disabled={!!busy}
-              className="min-h-[40px] hover:text-ink"
-            >
-              Sign out
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsDeleting(true)}
-              disabled={!!busy}
-              className="min-h-[40px] hover:text-accent"
-            >
-              Delete account
-            </button>
-          </div>
+          <button type="button" onClick={() => setIsManaging(true)} disabled={!!busy} className="btn btn-outline w-full mt-2">
+            <UserCog size={14} />
+            Manage account
+          </button>
+          <button
+            type="button"
+            onClick={() => cloud.signOut().catch(() => {})}
+            disabled={!!busy}
+            className="mt-2 min-h-[40px] text-xs text-ink/65 hover:text-ink"
+          >
+            Sign out
+          </button>
         </>
       ) : (
         <>
@@ -140,7 +136,7 @@ export default function AccountPanel({ cloud, onRestored }) {
           onDone={() => setSignInMode(null)}
         />
       )}
-      {isDeleting && <DeleteAccountSheet cloud={cloud} onClose={() => setIsDeleting(false)} />}
+      {isManaging && <ManageAccountSheet cloud={cloud} onClose={() => setIsManaging(false)} />}
 
       <Sheet isOpen={!!copies} onClose={() => setCopies(null)} title="Earlier copies">
         {copies?.length === 0 ? (
@@ -170,42 +166,5 @@ export default function AccountPanel({ cloud, onRestored }) {
         )}
       </Sheet>
     </div>
-  );
-}
-
-function DeleteAccountSheet({ cloud, onClose }) {
-  const toast = useToast();
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    setError("");
-    try {
-      await cloud.deleteAccount(password);
-      onClose();
-      toast({ message: "Account deleted" });
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  return (
-    <Sheet isOpen onClose={onClose} title="Delete account?">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-        <p className="text-sm leading-relaxed text-ink/75">
-          This permanently deletes your account, with the words and copies in it. The words on this device stay.
-        </p>
-        <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
-        {error && (
-          <p className="text-sm text-accent" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" disabled={!!cloud.busy} className="btn btn-primary w-full">
-          Delete account
-        </button>
-      </form>
-    </Sheet>
   );
 }

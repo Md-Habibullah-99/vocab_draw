@@ -43,7 +43,7 @@ const toDeck = ({ cards, tags, formatProfiles }) => ({ cards, tags, formatProfil
  * @param {(deck) => void} replaceDeck - from useFlashcards; saves right away
  */
 export function useCloudSync(data, replaceDeck) {
-  const [account, setAccount] = useState(loadCloudState); // { email, token, deviceId }
+  const [account, setAccount] = useState(loadCloudState); // { email, name, token, deviceId }
   const [busy, setBusy] = useState(null); // "account" | "sync" | "restore" | null
   const [error, setError] = useState(null); // CloudError | null; sign-in errors go to the form instead
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
@@ -164,6 +164,8 @@ export function useCloudSync(data, replaceDeck) {
     const changes = diffDecks(deck, sent);
     const result = await api.sync(token, { rev, changes: changes || undefined });
     if (accountRef.current.token !== token) return;
+    const { email = accountRef.current.email, name = accountRef.current.name } = result;
+    if (email !== accountRef.current.email || name !== accountRef.current.name) updateAccount({ email, name });
     if (result.deck) {
       activeAt.current = Date.now(); // another device is in use: keep up with it
       adopt(result.deck, result.rev, sent);
@@ -171,7 +173,7 @@ export function useCloudSync(data, replaceDeck) {
       setSynced({ rev: result.rev, deck: applyChanges(deck, changes) });
     }
     setLastSyncedAt(Date.now());
-  }, [adopt, pickChoice, putDeck, setSynced]);
+  }, [adopt, pickChoice, putDeck, setSynced, updateAccount]);
 
   // ---- In the background ----------------------------------------------
 
@@ -248,15 +250,16 @@ export function useCloudSync(data, replaceDeck) {
 
   // ---- Actions. All of them reject with a CloudError. -------------------
 
-  /** `request` is api.signIn, signUp or resetPassword. Resolves to { recoveryCode }. */
+  /** `request` is api.signIn, signUp or resetPassword. Resolves to what it answered. */
   const connect = useCallback(
     (request) =>
       enqueue("account", async () => {
-        const { email, token, recoveryCode } = await request();
+        const result = await request();
+        const { email, name = "", token } = result;
         // Signing in again to the same account keeps unsent changes apart.
         if (email !== accountRef.current.email) setSynced(null);
-        updateAccount({ email, token });
-        return { recoveryCode };
+        updateAccount({ email, name, token });
+        return result;
       }),
     [enqueue, setSynced, updateAccount],
   );
@@ -271,7 +274,7 @@ export function useCloudSync(data, replaceDeck) {
     pickChoice(null);
     setSynced(null);
     setLastSyncedAt(null);
-    updateAccount({ email: null, token: null });
+    updateAccount({ email: null, name: "", token: null });
   }, [pickChoice, setSynced, updateAccount]);
 
   /** Signs out. The words stay here and in the account. */
@@ -286,7 +289,42 @@ export function useCloudSync(data, replaceDeck) {
     [enqueue, forgetAccount, syncOnce],
   );
 
-  /** Deletes the account and everything in it. Words on this device stay. */
+  /** Signs out the other devices; this one stays signed in. */
+  const changePassword = useCallback(
+    (password, newPassword) =>
+      enqueue("account", () => api.changePassword(accountRef.current.token, password, newPassword)),
+    [enqueue],
+  );
+
+  const changeEmail = useCallback(
+    (password, newEmail) =>
+      enqueue("account", async () => {
+        const { email } = await api.changeEmail(accountRef.current.token, password, newEmail);
+        updateAccount({ email });
+      }),
+    [enqueue, updateAccount],
+  );
+
+  const changeName = useCallback(
+    (newName) =>
+      enqueue("account", async () => {
+        const { name } = await api.changeName(accountRef.current.token, newName);
+        updateAccount({ name });
+      }),
+    [enqueue, updateAccount],
+  );
+
+  // Neither touches the words, so they needn't wait for a sync.
+  const accountInfo = useCallback(() => api.accountInfo(accountRef.current.token), []);
+  const signOutDevices = useCallback((id) => api.signOutDevices(accountRef.current.token, id), []);
+
+  /** Resolves to { recoveryCode }. The old one stops working. */
+  const newRecoveryCode = useCallback(
+    (password) => enqueue("account", () => api.newRecoveryCode(accountRef.current.token, password)),
+    [enqueue],
+  );
+
+  /** Deletes the account; signing in within 30 days brings it back. Words on this device stay. */
   const deleteAccount = useCallback(
     (password) =>
       enqueue("account", async () => {
@@ -339,6 +377,7 @@ export function useCloudSync(data, replaceDeck) {
   return {
     available: api.isCloudAvailable,
     email: account.email,
+    name: account.name,
     busy,
     error,
     lastSyncedAt,
@@ -347,6 +386,12 @@ export function useCloudSync(data, replaceDeck) {
     signUp,
     resetPassword,
     signOut,
+    changePassword,
+    changeEmail,
+    changeName,
+    accountInfo,
+    signOutDevices,
+    newRecoveryCode,
     deleteAccount,
     resolveChoice,
     syncNow,

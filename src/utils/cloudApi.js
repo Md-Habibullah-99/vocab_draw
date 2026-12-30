@@ -45,7 +45,7 @@ async function call(action, body = {}, token = "") {
     response = await fetch(`${API_URL}/api`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
-      body: JSON.stringify({ action, ...body }),
+      body: JSON.stringify({ action, device: deviceName(), ...body }),
       signal: AbortSignal.timeout?.(TIMEOUT_MS),
     });
   } catch (err) {
@@ -62,15 +62,31 @@ export const signUp = (email, password) => call("signUp", { email, password });
 export const resetPassword = (email, recoveryCode, password) =>
   call("resetPassword", { email, recoveryCode, password });
 
-/** @returns {Promise<{email: string, token: string}>} */
+/** `restored`: the account had been deleted, and is back.
+ * @returns {Promise<{email: string, name?: string, token: string, restored: boolean}>} */
 export const signIn = (email, password) => call("signIn", { email, password });
 export const signOut = (token) => call("signOut", {}, token);
+
+// Changes to the account itself. `password` is the current one.
+export const changePassword = (token, password, newPassword) =>
+  call("changePassword", { password, newPassword }, token);
+/** @returns {Promise<{email: string}>} as the server saved it */
+export const changeEmail = (token, password, email) => call("changeEmail", { password, email }, token);
+/** An empty name removes it. @returns {Promise<{name: string}>} */
+export const changeName = (token, name) => call("changeName", { name }, token);
+/** @returns {Promise<{createdAt, devices: Array<{id, device?, seenAt?, isThis}>}>} */
+export const accountInfo = (token) => call("accountInfo", {}, token);
+/** Without `id`: all devices but this one. */
+export const signOutDevices = (token, id) => call("signOutDevices", { id }, token);
+/** @returns {Promise<{recoveryCode: string}>} */
+export const newRecoveryCode = (token, password) => call("newRecoveryCode", { password }, token);
 export const deleteAccount = (token, password) => call("deleteAccount", { password }, token);
 
 /**
  * Sends `changes` (see shared/syncMerge.js) made since version `rev`.
- * @returns {Promise<{rev: number, deck?: object}>} the new version, with the
- *   whole deck if other devices changed something in the meantime
+ * @returns {Promise<{rev: number, deck?: object, email?: string, name?: string}>}
+ *   the new version, with the whole deck if other devices changed something in
+ *   the meantime, and the account's email and name if they were changed
  */
 export async function sync(token, { rev, changes }) {
   if (changes && new Blob([JSON.stringify(changes)]).size > MAX_BYTES) throw new CloudError("too_large");
@@ -83,7 +99,7 @@ export const listBackups = async (token) => (await call("listBackups", {}, token
 /** Writes over backup `id`, or makes a new one. @returns {Promise<{id, savedAt}>} */
 export async function saveBackup(token, { id, data, deviceId }) {
   if (new Blob([JSON.stringify(data)]).size > MAX_BYTES) throw new CloudError("too_large");
-  return call("saveBackup", { id, data, deviceId, device: deviceName() }, token);
+  return call("saveBackup", { id, data, deviceId }, token);
 }
 
 /** @returns {Promise<{cards, tags, formatProfiles}>} */
@@ -100,8 +116,12 @@ export function parseBackup(raw) {
   };
 }
 
-/** Tells a learner's devices apart in the backup list, e.g. "SM-A515F". */
+/** Tells a learner's devices apart, e.g. "SM-A515F" or "Chrome on Windows". */
 function deviceName() {
   const model = /Android [^;]+; ([^;)]+?)(?: Build\/[^;)]*)?[;)]/.exec(navigator.userAgent)?.[1];
-  return (model || (/Android/.test(navigator.userAgent) ? "Android phone" : "Web browser")).slice(0, 40);
+  if (model && model !== "K") return model.slice(0, 40); // Chrome says "K" for every phone
+  const find = (names) => names.find(([pattern]) => pattern.test(navigator.userAgent))?.[1];
+  const browser = find([[/Edg/, "Edge"], [/OPR/, "Opera"], [/Firefox|FxiOS/, "Firefox"], [/Chrome|CriOS/, "Chrome"], [/Safari/, "Safari"]]);
+  const system = find([[/Android/, "Android"], [/iPhone|iPad/, "iPhone or iPad"], [/Windows/, "Windows"], [/Mac OS/, "Mac"], [/Linux/, "Linux"]]);
+  return `${browser || "Web browser"}${system ? ` on ${system}` : ""}`;
 }

@@ -161,7 +161,7 @@ export function savePosition(position) {
  */
 export function loadCloudState() {
   const saved = safeParse(localStorage.getItem(KEYS.CLOUD), null);
-  return { email: null, token: null, deviceId: randomId(), ...saved };
+  return { email: null, name: "", token: null, deviceId: randomId(), ...saved };
 }
 
 export function saveCloudState(state) {

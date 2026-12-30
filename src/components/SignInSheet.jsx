@@ -2,8 +2,8 @@
  * SignInSheet.jsx
  * ----------------
  * Sign in, create an account, or set a new password with the recovery
- * code. After the last two it shows the (new) recovery code once: the
- * server only keeps a hash of it, and sends no emails.
+ * code. That uses the code up, so a new one is shown after it. Having a
+ * code is optional: see ManageAccountSheet.jsx.
  *
  * Props:
  *  - cloud: what useCloudSync returns
@@ -12,9 +12,10 @@
  *  - onDone: () => void — signed in, once the sheet is finished
  */
 import React, { useState } from "react";
-import { Copy } from "lucide-react";
+import RecoveryCodeSheet from "./RecoveryCodeSheet";
 import PasswordField from "./ui/PasswordField";
 import Sheet from "./ui/Sheet";
+import { useToast } from "./ui/Toast";
 
 const MODES = {
   signIn: { title: "Sign in", submit: "Sign in", passwordLabel: "Password" },
@@ -23,13 +24,13 @@ const MODES = {
 };
 
 export default function SignInSheet({ cloud, initialMode, onClose, onDone }) {
+  const toast = useToast();
   const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState(cloud.email || "");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState(null); // { recoveryCode }
-  const [copied, setCopied] = useState(false);
   const isBusy = cloud.busy === "account";
   const { title, submit, passwordLabel } = MODES[mode];
 
@@ -45,53 +46,28 @@ export default function SignInSheet({ cloud, initialMode, onClose, onDone }) {
     try {
       const next =
         mode === "reset" ? await cloud.resetPassword(email, code, password) : await cloud[mode](email, password);
-      if (next.recoveryCode) setResult(next);
-      else onDone();
+      if (mode === "reset") {
+        setResult(next);
+        return;
+      }
+      onDone();
+      if (next.restored) toast({ message: "Welcome back. Your account is restored." });
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const copyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(result.recoveryCode);
-      setCopied(true);
-    } catch {
-      // The code is selectable, so it can still be copied by hand.
-    }
-  };
-
-  if (result) {
-    return (
-      <Sheet
-        isOpen
-        onClose={onDone}
-        title="Save your recovery code"
-        footer={
-          <button type="button" onClick={onDone} className="btn btn-primary flex-1">
-            I've saved it
-          </button>
-        }
-      >
-        <p className="text-sm leading-relaxed text-ink/75">
-          If you forget your password, this code is the only way back to your words online. Write it down or take a
-          screenshot. It won't be shown again.
-        </p>
-        <p className="my-4 text-center font-mono text-lg text-ink select-all">{result.recoveryCode}</p>
-        <button type="button" onClick={copyCode} className="btn btn-outline w-full">
-          <Copy size={14} />
-          {copied ? "Copied" : "Copy code"}
-        </button>
-      </Sheet>
-    );
-  }
+  if (result) return <RecoveryCodeSheet code={result.recoveryCode} onClose={onDone} />;
 
   return (
     <Sheet isOpen onClose={onClose} title={title}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <Field label="Email" type="email" value={email} onChange={setEmail} autoComplete="username" />
         {mode === "reset" && (
-          <Field label="Recovery code" value={code} onChange={setCode} autoComplete="off" autoCapitalize="characters" />
+          <div>
+            <Field label="Recovery code" value={code} onChange={setCode} autoComplete="off" autoCapitalize="characters" />
+            <p className="text-xs text-ink/65 mt-1">The 16 letters and numbers you saved from the app. Without them, a forgotten password can't be replaced.</p>
+          </div>
         )}
         <PasswordField
           label={passwordLabel}
@@ -100,6 +76,9 @@ export default function SignInSheet({ cloud, initialMode, onClose, onDone }) {
           minLength={mode === "signIn" ? undefined : 8}
           autoComplete={mode === "signIn" ? "current-password" : "new-password"}
         />
+        {mode === "signUp" && (
+          <p className="text-xs text-ink/65">Keep your password somewhere safe. We can't email you a new one.</p>
+        )}
         {error && (
           <p className="text-sm text-accent" role="alert">
             {error}

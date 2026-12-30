@@ -58,7 +58,10 @@ per device.
 
 The database password lives only on the server. Never put it in the app or
 in GitHub: anyone can unpack an APK. The server sends no emails, so
-a forgotten password is reset with the recovery code shown at sign-up.
+a forgotten password can only be reset with a recovery code. That's optional:
+learners get one in Settings → Account → Manage account, which also changes
+the password, name and email, lists the signed-in devices, and deletes the
+account (signing in within 30 days brings it back).
 
 How sync works (`src/hooks/useCloudSync.js`, `shared/syncMerge.js`): a
 change is sent within two seconds, and only the changed fields, so edits
@@ -221,7 +224,9 @@ src/
     ui/                          Sheet (dialogs), Toast (messages with Undo)
     SettingsPanel.jsx            Slide-in settings drawer: preferences, export, restore, history, reset
     AccountPanel.jsx             Settings → Account
+    ManageAccountSheet.jsx       Password, name, email, devices, recovery code, delete
     SignInSheet.jsx              Sign in, create account, forgotten password
+    RecoveryCodeSheet.jsx        Shows a new recovery code once
     ChooseWordsSheet.jsx         First sign-in on a device that already has words
     Tour.jsx                     Guided tour, one per page
     BulkSheets.jsx               Move / tag / rename dialogs for Manage
