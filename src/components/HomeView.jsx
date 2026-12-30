@@ -130,7 +130,7 @@ export default function HomeView({
                 <ChevronDown size={17} className="flex-shrink-0 text-ink/60 md:hidden" />
               </span>
               <span className="block text-xs text-ink/65 truncate">
-                {activeTag !== "all" && <span className="text-accent font-medium">{activeTagName} · </span>}
+                {activeTag !== "all" && <span className="text-ink/80 font-medium">{activeTagName} · </span>}
                 {learnedCount} of {counts.all} learned
               </span>
             </button>
@@ -211,7 +211,7 @@ export default function HomeView({
 function EmptyDeck({ category, isUnread, tagName, onShowAll }) {
   const Icon = isUnread ? PartyPopper : Layers;
   return (
-    <div className="flex flex-col items-center justify-center flex-1 min-h-[16rem] max-h-[23rem] rounded-card border-2 border-dashed border-rule px-6 text-center">
+    <div className="flex flex-col items-center justify-center flex-1 min-h-[16rem] max-h-[25rem] rounded-card border-2 border-dashed border-rule px-6 text-center">
       <span
         className={`flex items-center justify-center w-14 h-14 rounded-full mb-3 ${
           isUnread ? "bg-sage/15 text-sage" : "bg-ink/[0.06] text-ink/65"
@@ -242,10 +242,10 @@ function ToggleChip({ Icon, label, active, onClick }) {
       aria-pressed={active}
       aria-label={label}
       title={label}
-      className={`flex items-center justify-center gap-1.5 h-10 min-w-[40px] sm:px-3 rounded-full border text-xs font-medium transition-colors ${
+      className={`flex items-center justify-center gap-1.5 h-10 min-w-[40px] sm:px-3 rounded-full text-xs font-medium transition-colors ${
         active
-          ? "bg-accent/10 border-accent/50 text-accent"
-          : "bg-surface border-rule text-ink/65 hover:border-ink/40 hover:text-ink"
+          ? "bg-ink/10 text-ink"
+          : "text-ink/70 hover:bg-ink/[0.05] hover:text-ink"
       }`}
     >
       <Icon size={15} />
@@ -256,7 +256,7 @@ function ToggleChip({ Icon, label, active, onClick }) {
 
 function Kbd({ children }) {
   return (
-    <kbd className="inline-block font-mono text-[11px] leading-none px-1.5 py-1 border border-rule rounded-[5px] text-ink/70 bg-surface">
+    <kbd className="inline-block font-mono text-[11px] leading-none px-1.5 py-1 border border-rule/70 rounded-[5px] text-ink/70">
       {children}
     </kbd>
   );

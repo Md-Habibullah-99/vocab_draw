@@ -94,7 +94,7 @@ function SeparatorChips({ value, customValue, onChange, onCustomChange, idPrefix
           onClick={() => onChange(opt.id)}
           className={`px-3 min-h-[36px] rounded-full text-xs font-body border transition-colors ${
             value === opt.id
-              ? "bg-accent text-paper border-accent"
+              ? "bg-ink/[0.08] text-ink border-ink/50 font-medium"
               : "border-rule text-ink/70 hover:border-ink/40"
           }`}
         >
@@ -375,7 +375,7 @@ export default function ImportPanel({
           {onRestoreFromCloud && (
             <button type="button" onClick={onRestoreFromCloud} className="btn btn-outline w-full mb-4">
               <Cloud size={16} />
-              Sign in to restore your words
+              Sign in to get your words
             </button>
           )}
 
@@ -555,7 +555,7 @@ export default function ImportPanel({
                     aria-pressed={formatMode === m.id}
                     className={`min-h-[42px] px-2 rounded-sm text-sm border transition-colors ${
                       formatMode === m.id
-                        ? "bg-accent text-paper border-accent font-medium"
+                        ? "bg-ink/[0.08] text-ink border-ink/50 font-medium"
                         : "border-rule text-ink/75 hover:border-ink/40"
                     }`}
                   >
@@ -679,7 +679,7 @@ export default function ImportPanel({
                             }}
                             className={`min-w-[44px] min-h-[40px] px-3 rounded-full text-sm border transition-colors ${
                               separator === s.id
-                                ? "bg-accent text-paper border-accent"
+                                ? "bg-ink/[0.08] text-ink border-ink/50 font-medium"
                                 : "border-rule text-ink/75 hover:border-ink/40"
                             }`}
                           >

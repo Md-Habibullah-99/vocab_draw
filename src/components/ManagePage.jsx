@@ -261,7 +261,7 @@ export default function ManagePage({
             type="button"
             data-tour="add-word"
             onClick={() => onAddWord(isRealCategory && !search ? category : "")}
-            className="btn btn-primary flex-shrink-0"
+            className="btn btn-outline flex-shrink-0"
           >
             <Plus size={17} />
             Add word
@@ -298,10 +298,10 @@ export default function ManagePage({
                     onClick={() => goTo(name)}
                     aria-current={isCurrent || undefined}
                     className={`w-full flex items-center gap-3 min-h-[58px] px-4 py-2 text-left transition-colors hover:bg-ink/[0.03] active:bg-ink/[0.06] ${
-                      isCurrent ? "md:bg-accent/10" : ""
+                      isCurrent ? "md:bg-ink/[0.07]" : ""
                     }`}
                   >
-                    <Icon size={18} className={`flex-shrink-0 ${isCurrent ? "md:text-accent" : ""} text-ink/60`} />
+                    <Icon size={18} className={`flex-shrink-0 ${isCurrent ? "md:text-ink" : ""} text-ink/60`} />
                     <span className="flex-1 min-w-0">
                       <span className="block text-[15px] font-medium leading-snug text-ink line-clamp-2 break-words">
                         {name}

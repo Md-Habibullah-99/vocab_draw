@@ -42,19 +42,20 @@ import {
   Pencil,
 } from "lucide-react";
 
-// Visual treatment for the four built-in tags. Custom tags fall back to
+// Tinted rather than filled, so a tagged card doesn't get a bright button
+// competing with the word. Visual treatment for the four built-in tags. Custom tags fall back to
 // a generic ink-colored treatment with a plain tag icon.
 const BUILT_IN_STYLES = {
   difficult: {
     Icon: TriangleAlert,
-    activeClasses: "bg-accent text-paper border-accent",
+    activeClasses: "bg-accent/10 text-accent",
   },
-  easy: { Icon: Sparkles, activeClasses: "bg-teal text-paper border-teal" },
-  favorite: { Icon: Heart, activeClasses: "bg-brass text-paper border-brass" },
-  done: { Icon: CircleCheck, activeClasses: "bg-sage text-paper border-sage" },
+  easy: { Icon: Sparkles, activeClasses: "bg-teal/10 text-teal" },
+  favorite: { Icon: Heart, activeClasses: "bg-brass/10 text-brass" },
+  done: { Icon: CircleCheck, activeClasses: "bg-sage/10 text-sage" },
 };
 
-const CUSTOM_STYLE = { Icon: TagIcon, activeClasses: "bg-ink text-paper border-ink" };
+const CUSTOM_STYLE = { Icon: TagIcon, activeClasses: "bg-ink/10 text-ink" };
 
 export default function Flashcard({
   card,
@@ -108,7 +109,7 @@ export default function Flashcard({
 
       <div
         data-tour="card"
-        className="relative w-full flex-1 min-h-[12rem] max-h-[23rem]"
+        className="relative w-full flex-1 min-h-[12rem] max-h-[25rem]"
         style={{
           transform: isDragging
             ? `translateX(${dragOffset}px) rotate(${dragOffset / 40}deg)`
@@ -173,7 +174,7 @@ export default function Flashcard({
       </div>
 
       {/* Tags: a card can hold several of these at once */}
-      <div className="flex flex-wrap gap-1 sm:gap-1.5 mt-3 justify-center" role="group" aria-label="Tags for this card" data-tour="tags">
+      <div className="flex flex-wrap gap-1 sm:gap-1.5 mt-5 justify-center" role="group" aria-label="Tags for this card" data-tour="tags">
         {tags.map((tag, index) => {
           const isActive = Array.isArray(card.statuses) && card.statuses.includes(tag.id);
           const { Icon, activeClasses } = BUILT_IN_STYLES[tag.id] || CUSTOM_STYLE;
@@ -186,8 +187,8 @@ export default function Flashcard({
               aria-pressed={isActive}
               aria-keyshortcuts={shortcut}
               title={shortcut ? `${tag.label} (${shortcut})` : tag.label}
-              className={`flex items-center gap-1 sm:gap-1.5 min-h-[40px] px-2.5 sm:px-3 rounded-full border font-body text-xs sm:text-[13px] transition active:scale-95 ${
-                isActive ? activeClasses : "bg-surface text-ink/75 border-rule hover:border-ink/40"
+              className={`flex items-center gap-1 sm:gap-1.5 min-h-[40px] px-2.5 sm:px-3 rounded-full font-body text-xs sm:text-[13px] transition active:scale-95 ${
+                isActive ? `${activeClasses} font-medium` : "text-ink/70 hover:bg-ink/[0.05] hover:text-ink"
               }`}
             >
               <Icon size={14} />
@@ -208,31 +209,31 @@ export default function Flashcard({
 function fitTextClass(text = "", base = "lg") {
   const len = String(text).length;
   if (base === "lg") {
-    if (len <= 12) return "text-4xl sm:text-5xl leading-snug sm:leading-snug";
+    if (len <= 12) return "text-5xl sm:text-6xl leading-snug sm:leading-snug";
     if (len <= 24) return "text-3xl sm:text-4xl leading-snug sm:leading-snug";
     if (len <= 48) return "text-2xl sm:text-3xl leading-snug sm:leading-snug";
     if (len <= 90) return "text-xl sm:text-2xl leading-snug sm:leading-snug";
     return "text-lg";
   }
-  if (len <= 24) return "text-2xl sm:text-3xl leading-snug sm:leading-snug";
-  if (len <= 48) return "text-xl sm:text-2xl leading-snug sm:leading-snug";
+  if (len <= 24) return "text-4xl sm:text-5xl leading-snug sm:leading-snug";
+  if (len <= 48) return "text-2xl sm:text-3xl leading-snug sm:leading-snug";
   if (len <= 90) return "text-lg sm:text-xl leading-snug sm:leading-snug";
   return "text-base";
 }
 
 /**
  * One side of the index card: a header strip
- * above a single accent rule, like the red line on a real 3x5 card.
+ * above a single hairline.
  * The content sits below the rule, so lines never run through the text.
  */
 function CardFace({ back = false, active, headerLabel, headerText, children }) {
   return (
     <div
-      className={`flip-face ${back ? "flip-face-back" : ""} absolute inset-0 bg-surface border border-rule rounded-card shadow-card flex flex-col overflow-hidden ${
+      className={`flip-face ${back ? "flip-face-back" : ""} absolute inset-0 bg-surface border border-rule rounded-card shadow-study flex flex-col overflow-hidden ${
         active ? "flip-face-active" : ""
       }`}
     >
-      <div className="flex items-center gap-3 px-5 py-2 border-b border-accent/30 min-h-[44px]">
+      <div className="flex items-center gap-3 px-5 py-2 border-b border-rule/70 min-h-[44px]">
         <span className="eyebrow flex-shrink-0">
           {headerLabel}
         </span>

@@ -9,7 +9,7 @@
  * component.
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   loadCards,
   saveCards,
@@ -22,6 +22,8 @@ import {
   loadHistory,
   saveHistory,
   clearAllData,
+  newCardId,
+  DECK_KEYS,
 } from "../utils/storage";
 import { toggleCardTag, mergeCategories, ALL_WORDS_CATEGORY } from "../utils/categoryTree";
 import { findDuplicates } from "../utils/duplicates";
@@ -36,12 +38,19 @@ export function useFlashcards() {
   const [formatProfiles, setFormatProfiles] = useState(() => loadFormatProfiles());
   const [history, setHistory] = useState(() => loadHistory());
 
+  // What another tab just saved: already in localStorage, and writing it
+  // again could undo that tab's next change.
+  const fromOtherTab = useRef(new Set());
+  const saveOwn = (save, value) => {
+    if (!fromOtherTab.current.delete(value)) save(value);
+  };
+
   // Persist each piece of state any time it changes. These are the
   // single write paths — every status update, import, tag edit, or
   // category merge goes through the corresponding setter below, so one
   // effect per piece of state is enough to keep localStorage in sync.
   useEffect(() => {
-    saveCards(cards);
+    saveOwn(saveCards, cards);
   }, [cards]);
 
   useEffect(() => {
@@ -49,11 +58,11 @@ export function useFlashcards() {
   }, [settings]);
 
   useEffect(() => {
-    saveTags(tags);
+    saveOwn(saveTags, tags);
   }, [tags]);
 
   useEffect(() => {
-    saveFormatProfiles(formatProfiles);
+    saveOwn(saveFormatProfiles, formatProfiles);
   }, [formatProfiles]);
 
   useEffect(() => {
@@ -67,7 +76,7 @@ export function useFlashcards() {
    * want to *merge* instead of replace should do so before calling this.
    */
   const importCards = useCallback((newCards) => {
-    setCards(newCards);
+    setCards(newCards.map((c) => ({ ...c, id: newCardId() })));
   }, []);
 
   /**
@@ -85,8 +94,7 @@ export function useFlashcards() {
   /**
    * Adds newly parsed cards to the existing deck rather than replacing
    * it — used by "Add words" so importing a second vocabulary list
-   * doesn't wipe progress on the first one. Card ids are renumbered to
-   * avoid collisions with existing ids.
+   * doesn't wipe progress on the first one. Every card gets a new id.
    *
    * @param {Array} newCards
    * @param {{skipDuplicateIds?: Set<string>}} [options] - if provided,
@@ -101,20 +109,9 @@ export function useFlashcards() {
       ? newCards.filter((c) => !skipDuplicateIds.has(c.id))
       : newCards;
 
-    setCards((prev) => {
-      const existingIds = new Set(prev.map((c) => c.id));
-      let counter = prev.length;
-      const renumbered = cardsToAdd.map((c) => {
-        let id = c.id;
-        while (existingIds.has(id)) {
-          counter += 1;
-          id = `card-${String(counter).padStart(4, "0")}`;
-        }
-        existingIds.add(id);
-        return { ...c, id };
-      });
-      return [...prev, ...renumbered];
-    });
+    // Ids from the parsers restart at 1 for every list.
+    const added = cardsToAdd.map((c) => ({ ...c, id: newCardId() }));
+    setCards((prev) => [...prev, ...added]);
   }, []);
 
   /**
@@ -156,20 +153,9 @@ export function useFlashcards() {
       return recreated.length > 0 ? [...prevTags, ...recreated] : prevTags;
     });
 
-    setCards((prev) => {
-      const existingIds = new Set(prev.map((c) => c.id));
-      let counter = prev.length;
-      const renumbered = cardsToAdd.map((c) => {
-        let id = c.id;
-        while (existingIds.has(id)) {
-          counter += 1;
-          id = `card-${String(counter).padStart(4, "0")}`;
-        }
-        existingIds.add(id);
-        return { ...c, id };
-      });
-      return [...prev, ...renumbered];
-    });
+    // Ids from the parsers restart at 1 for every list.
+    const added = cardsToAdd.map((c) => ({ ...c, id: newCardId() }));
+    setCards((prev) => [...prev, ...added]);
   }, []);
 
   /**
@@ -210,13 +196,35 @@ export function useFlashcards() {
     setSettings((prev) => ({ ...prev, [key]: value }));
   }, []);
 
-  /** Swaps in a complete snapshot (cloud restore, and its undo). */
-  const replaceAll = useCallback((data) => {
-    setCards(data.cards);
-    setTags(data.tags);
-    setFormatProfiles(data.formatProfiles);
-    setSettings(data.settings);
-    setHistory(data.history);
+  /**
+   * Swaps in a complete deck (cloud sync, restore and undo). Saved right
+   * away instead of in the effects above: cloud sync records what it has
+   * received just after this, and must not get ahead of the words.
+   */
+  const replaceDeck = useCallback((deck) => {
+    saveCards(deck.cards);
+    saveTags(deck.tags);
+    saveFormatProfiles(deck.formatProfiles);
+    setCards(deck.cards);
+    setTags(deck.tags);
+    setFormatProfiles(deck.formatProfiles);
+  }, []);
+
+  // Another tab changed the words: follow it, or the next change here would
+  // overwrite them.
+  useEffect(() => {
+    const onStorage = (event) => {
+      const follow = (load, set) => {
+        const value = load();
+        fromOtherTab.current.add(value);
+        set(value);
+      };
+      if (event.key === DECK_KEYS.CARDS) follow(loadCards, setCards);
+      if (event.key === DECK_KEYS.TAGS) follow(loadTags, setTags);
+      if (event.key === DECK_KEYS.FORMAT_PROFILES) follow(loadFormatProfiles, setFormatProfiles);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   /** Wipes all cards, tags, format profiles, and history, and resets settings — used by the Reset Data control. */
@@ -259,22 +267,15 @@ export function useFlashcards() {
 
   /**
    * Adds a single new card from the management page's "add word" form.
-   * Mirrors addCards' id-collision handling (see above) but for exactly
-   * one card, so a learner can add one word at a time without going
+   * A learner can add one word at a time without going
    * through the bulk text-import flow. `category` defaults to "General"
    * when left blank so the card always has somewhere to live.
    *
    * @param {{word: string, meaning: string, example?: string, exampleMeaning?: string, category?: string}} cardData
    */
   const addCard = useCallback((cardData) => {
+    const id = newCardId();
     setCards((prev) => {
-      const existingIds = new Set(prev.map((c) => c.id));
-      let counter = prev.length;
-      let id = `card-${String(counter).padStart(4, "0")}`;
-      while (existingIds.has(id)) {
-        counter += 1;
-        id = `card-${String(counter).padStart(4, "0")}`;
-      }
       const newCard = {
         id,
         word: (cardData.word || "").trim(),
@@ -339,7 +340,7 @@ export function useFlashcards() {
     if (!trimmed) return;
     const id = trimmed
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-") // any script, e.g. Bengali
       .replace(/^-+|-+$/g, "");
     setTags((prev) => {
       if (!id || prev.some((t) => t.id === id)) return prev; // no duplicates
@@ -391,7 +392,7 @@ export function useFlashcards() {
     updateCard,
     updateSetting,
     resetAll,
-    replaceAll,
+    replaceDeck,
     addCard,
     updateCards,
     mergeCategory,

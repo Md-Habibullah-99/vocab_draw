@@ -10,7 +10,7 @@ export default function Switch({ checked, onChange, label }) {
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={`relative w-10 h-6 rounded-full before:absolute before:-inset-2.5 before:content-[''] transition-colors flex-shrink-0 ${
-        checked ? "bg-accent" : "bg-ink/25"
+        checked ? "bg-ink/70" : "bg-ink/25"
       }`}
     >
       <span

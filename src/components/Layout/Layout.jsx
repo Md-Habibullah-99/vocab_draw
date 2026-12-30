@@ -69,8 +69,8 @@ export default function Layout({
   onCancelDuplicateReview,
 }) {
   const showNav = !showDuplicateReview;
-  const backupStopped =
-    !!cloud.email && cloud.auto && !!cloud.error && cloud.error.code !== "network";
+  const syncStopped =
+    !!cloud.email && !!cloud.error && cloud.error.code !== "network";
   const items = NAV_ITEMS.filter((item) => !item.needsCards || hasCards);
 
   return (
@@ -94,7 +94,7 @@ export default function Layout({
                   end={end}
                   className={({ isActive }) =>
                     `flex items-center gap-1.5 px-3.5 h-9 rounded-full text-sm transition-colors ${
-                      isActive ? "bg-ink text-paper" : "text-ink/70 hover:bg-ink/[0.05] hover:text-ink"
+                      isActive ? "bg-ink/[0.08] text-ink font-medium" : "text-ink/70 hover:bg-ink/[0.05] hover:text-ink"
                     }`
                   }
                 >
@@ -107,12 +107,12 @@ export default function Layout({
           <button
             type="button"
             onClick={onOpenSettings}
-            aria-label={backupStopped ? "Open settings (backup needs attention)" : "Open settings"}
+            aria-label={syncStopped ? "Open settings (sync needs attention)" : "Open settings"}
             title="Settings"
             className="icon-btn relative -mr-2"
           >
             <SettingsIcon size={19} />
-            {backupStopped && <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-accent" />}
+            {syncStopped && <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-accent" />}
           </button>
         </div>
       </header>
@@ -152,7 +152,7 @@ export default function Layout({
                 end={end}
                 className={({ isActive }) =>
                   `flex-1 flex flex-col items-center justify-center gap-0.5 h-[60px] text-[11px] font-medium transition-colors ${
-                    isActive ? "text-accent" : "text-ink/65"
+                    isActive ? "text-ink" : "text-ink/70"
                   }`
                 }
               >
@@ -160,7 +160,7 @@ export default function Layout({
                   <>
                     <span
                       className={`flex items-center justify-center w-12 h-7 rounded-full transition-colors ${
-                        isActive ? "bg-accent/15" : ""
+                        isActive ? "bg-ink/[0.09]" : ""
                       }`}
                     >
                       <Icon size={18} strokeWidth={isActive ? 2.4 : 2} />

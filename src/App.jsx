@@ -38,12 +38,13 @@ import HomeView from "./components/HomeView";
 import ImportPanel from "./components/ImportPanel";
 import ManagePage from "./components/ManagePage";
 import WordEditorSheet from "./components/WordEditorSheet";
+import ChooseWordsSheet from "./components/ChooseWordsSheet";
 import Tour, { TOURS } from "./components/Tour";
 import { useToast } from "./components/ui/Toast";
 
 import { useFlashcards } from "./hooks/useFlashcards";
 import { useDeckNavigation } from "./hooks/useDeckNavigation";
-import { useCloudBackup } from "./hooks/useCloudBackup";
+import { useCloudSync } from "./hooks/useCloudSync";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { dismissTop } from "./hooks/useDismiss";
 import {
@@ -97,7 +98,7 @@ export default function App() {
     updateCard,
     updateSetting,
     resetAll,
-    replaceAll,
+    replaceDeck,
     addCard,
     updateCards,
     mergeCategory,
@@ -112,7 +113,7 @@ export default function App() {
     clearHistory,
   } = useFlashcards();
 
-  const cloud = useCloudBackup({ cards, tags, formatProfiles, settings, history }, replaceAll);
+  const cloud = useCloudSync({ cards, tags, formatProfiles }, replaceDeck);
 
   const toast = useToast();
   const navigate = useNavigate();
@@ -368,14 +369,14 @@ export default function App() {
     toast({ message: `Added ${count} word${count === 1 ? "" : "s"}` });
   };
 
-  /** After a cloud restore has replaced everything. */
+  /** After going back to an earlier copy. */
   const handleCloudRestored = (undo) => {
     setIsSettingsOpen(false);
     setPendingImport(null);
     setActiveCategory(ALL_WORDS_CATEGORY);
     setActiveTag("all");
     navigate("/");
-    toast({ message: "Backup restored", duration: 8000, action: { label: "Undo", onClick: undo } });
+    toast({ message: "Copy restored", duration: 8000, action: { label: "Undo", onClick: undo } });
   };
 
   const handleConfirmDuplicateReview = (skipIds) => {
@@ -466,7 +467,9 @@ export default function App() {
               onCloseSettings={() => setIsSettingsOpen(false)}
               settings={settings}
               onUpdateSetting={updateSetting}
-              onResetData={() => {
+              onResetData={async () => {
+                // Signed out first, so the account keeps its words.
+                if (cloud.email) await cloud.signOut();
                 resetAll();
                 setIsSettingsOpen(false);
                 navigate("/add-words");
@@ -579,6 +582,7 @@ export default function App() {
         onDuplicate={(card) => openEditor({ mode: "add", initial: card })}
         onClose={() => setEditor(null)}
       />
+      <ChooseWordsSheet cloud={cloud} />
       {showTour && (
         <Tour
           key={tourPage}

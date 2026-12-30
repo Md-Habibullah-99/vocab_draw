@@ -1,9 +1,12 @@
 /**
- * Backup server for Vocabulary Drawer.
- * -------------------------------------
+ * Backend of Vocabulary Drawer: accounts, sync and earlier copies.
+ * -----------------------------------------------------------------
  * Sits between the app and MongoDB, so the database password never leaves
  * this server. Every learner has an account (email + password) and can only
- * reach their own backups.
+ * reach their own words.
+ *
+ * Collections: users, sessions, limits; decks (one per account, the words as
+ * they are now, with a version number); backups (copies from earlier days).
  *
  *   GET  /api   → is the server connected to the database?
  *   POST /api   → { action, ... }, see ACTIONS. Answers { error: code } on
@@ -16,11 +19,13 @@ import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from "nod
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { MongoClient, ObjectId } from "mongodb";
+import { applyChanges, EMPTY_DECK, LISTS } from "../shared/syncMerge.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const SESSION_DAYS = 365;
 const KEEP_PER_DEVICE = 7;
 const KEEP_PER_USER = 28;
+const COPIES = "daily"; // deviceId of the copies this server makes itself
 const MAX_BODY = 4 * 1024 * 1024; // Vercel refuses anything over 4.5 MB
 const LIMIT_WINDOW = 15 * 60 * 1000;
 
@@ -142,6 +147,44 @@ function backupId(body) {
   return new ObjectId(id);
 }
 
+const unpack = async (data) => JSON.parse(await gunzipAsync(data.buffer));
+
+/** Stores an earlier copy, and drops the oldest beyond the limits. */
+async function addCopy(db, userId, copy) {
+  const collection = db.collection("backups");
+  const { insertedId } = await collection.insertOne({ userId, ...copy });
+  const all = await collection.find({ userId }, { projection: { deviceId: 1 } }).sort({ savedAt: -1 }).toArray();
+  const seen = {};
+  const old = all.filter((b, index) => {
+    seen[b.deviceId] = (seen[b.deviceId] || 0) + 1;
+    return !b._id.equals(insertedId) && (seen[b.deviceId] > KEEP_PER_DEVICE || index >= KEEP_PER_USER);
+  });
+  if (old.length > 0) await collection.deleteMany({ userId, _id: { $in: old.map((b) => b._id) } });
+  return insertedId.toHexString();
+}
+
+/** Accounts from before sync (app 2.2) start with their newest backup. */
+async function firstDeck(db, userId) {
+  const [backup] = await db.collection("backups").find({ userId }).sort({ savedAt: -1 }).limit(1).toArray();
+  if (!backup) return EMPTY_DECK;
+  const { cards, tags = [], formatProfiles = [] } = await unpack(backup.data);
+  return { cards, tags, formatProfiles };
+}
+
+function isValidChanges(changes) {
+  const isItem = (item) => typeof item?.id === "string" && item.id.length > 0 && item.id.length < 200;
+  return (
+    typeof changes === "object" &&
+    Object.entries(changes).every(
+      ([list, change]) =>
+        LISTS.includes(list) &&
+        [change?.add, change?.edit, change?.remove].every(Array.isArray) &&
+        change.add.every((entry) => Array.isArray(entry) && isItem(entry[0])) &&
+        change.edit.every(isItem),
+    )
+  );
+}
+
 // ---- Actions ------------------------------------------------------------
 
 const ACTIONS = {
@@ -204,6 +247,7 @@ const ACTIONS = {
     await limit(db, `delete:${userId}`, 10);
     const user = await db.collection("users").findOne({ _id: userId });
     if (!(await secretMatches(readText(body, "password", 200), user?.password))) throw new ApiError("wrong_password", 403);
+    await db.collection("decks").deleteOne({ _id: userId });
     await db.collection("backups").deleteMany({ userId });
     await db.collection("sessions").deleteMany({ userId });
     await db.collection("users").deleteOne({ _id: userId });
@@ -218,6 +262,59 @@ const ACTIONS = {
       .sort({ savedAt: -1 })
       .toArray();
     return { backups: backups.map(({ _id, ...backup }) => ({ id: _id.toHexString(), ...backup })) };
+  },
+
+  /**
+   * Applies `changes` made on version `rev` and answers with the new
+   * version. If other devices got there first, the whole deck comes along.
+   * Asking without changes only costs two small reads.
+   */
+  async sync({ db, req, body }) {
+    const { userId } = await requireUser(db, req);
+    const { rev, changes } = body;
+    if (!Number.isInteger(rev)) throw new ApiError("bad_request");
+    const decks = db.collection("decks");
+
+    if (!changes) {
+      const current = await decks.findOne({ _id: userId }, { projection: { rev: 1 } });
+      if (current?.rev === rev) return { rev };
+    } else if (!isValidChanges(changes)) {
+      throw new ApiError("bad_request");
+    }
+
+    // Two devices can write at once: only save over the version we read.
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const today = new Date().toISOString().slice(0, 10);
+      let saved = await decks.findOne({ _id: userId });
+      if (!saved) {
+        const data = await gzipAsync(JSON.stringify(await firstDeck(db, userId)));
+        const first = { rev: 1, data, copiedOn: today, updatedAt: new Date() };
+        await decks.updateOne({ _id: userId }, { $setOnInsert: first }, { upsert: true });
+        saved = await decks.findOne({ _id: userId });
+      }
+      const current = await unpack(saved.data);
+      const currentRev = saved.rev;
+      if (!changes) return { rev: currentRev, deck: current };
+
+      const next = applyChanges(current, changes);
+      const json = JSON.stringify(next);
+      if (Buffer.byteLength(json) > MAX_BODY) throw new ApiError("too_large", 413);
+      const deck = { rev: currentRev + 1, data: await gzipAsync(json), copiedOn: today, updatedAt: new Date() };
+      const { matchedCount } = await decks.updateOne({ _id: userId, rev: currentRev }, { $set: deck });
+      if (matchedCount === 0) continue;
+      // Before the first change of a day, keep a copy of how it was.
+      if (saved.copiedOn !== today && current.cards.length > 0) {
+        await addCopy(db, userId, {
+          savedAt: saved.updatedAt,
+          words: current.cards.length,
+          device: "Daily copy",
+          deviceId: COPIES,
+          data: saved.data.buffer,
+        });
+      }
+      return currentRev === rev ? { rev: deck.rev } : { rev: deck.rev, deck: next };
+    }
+    throw new ApiError("busy", 503);
   },
 
   /** Updates backup `id`, or makes a new one without it. */
@@ -242,23 +339,14 @@ const ACTIONS = {
       return { id: body.id, savedAt: backup.savedAt };
     }
 
-    const { insertedId } = await collection.insertOne({ userId, ...backup });
-    // Keep the newest few of each device, and a total per account.
-    const all = await collection.find({ userId }, { projection: { deviceId: 1 } }).sort({ savedAt: -1 }).toArray();
-    const seen = {};
-    const old = all.filter((b, index) => {
-      seen[b.deviceId] = (seen[b.deviceId] || 0) + 1;
-      return !b._id.equals(insertedId) && (seen[b.deviceId] > KEEP_PER_DEVICE || index >= KEEP_PER_USER);
-    });
-    if (old.length > 0) await collection.deleteMany({ userId, _id: { $in: old.map((b) => b._id) } });
-    return { id: insertedId.toHexString(), savedAt: backup.savedAt };
+    return { id: await addCopy(db, userId, backup), savedAt: backup.savedAt };
   },
 
   async readBackup({ db, req, body }) {
     const { userId } = await requireUser(db, req);
     const backup = await db.collection("backups").findOne({ _id: backupId(body), userId });
     if (!backup) throw new ApiError("missing", 404);
-    return { data: JSON.parse(await gunzipAsync(backup.data.buffer)) };
+    return { data: await unpack(backup.data) };
   },
 };
 

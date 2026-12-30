@@ -6,6 +6,7 @@
  *    "Got it" once it's flipped. Grading tags the card and moves on.
  *  - Previous / Next around a "3 / 24" position and progress bar, for
  *    browsing without grading.
+ * All of it is tinted, not filled: the card is what should draw the eye.
  */
 import React from "react";
 import { Check, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
@@ -29,7 +30,7 @@ export default function DeckControls({
             type="button"
             onClick={() => onGrade(false)}
             title="Tag as difficult, next card (L)"
-            className="btn flex-1 min-h-[52px] text-[15px] border border-accent/50 bg-accent/10 text-accent hover:bg-accent/15"
+            className="btn flex-1 min-h-[52px] text-[15px] bg-accent/[0.08] text-accent hover:bg-accent/15"
           >
             <RotateCcw size={17} />
             Still learning
@@ -38,14 +39,14 @@ export default function DeckControls({
             type="button"
             onClick={() => onGrade(true)}
             title="Mark as done, next card (G)"
-            className="btn btn-success flex-1 min-h-[52px] text-[15px]"
+            className="btn flex-1 min-h-[52px] text-[15px] bg-sage/[0.14] text-sage hover:bg-sage/20"
           >
             <Check size={18} strokeWidth={2.5} />
             Got it
           </button>
         </div>
       ) : (
-        <button type="button" data-tour="grade" onClick={onReveal} className="btn btn-primary w-full min-h-[52px] text-[15px]">
+        <button type="button" data-tour="grade" onClick={onReveal} className="btn w-full min-h-[52px] text-[15px] bg-ink/[0.06] text-ink/80 hover:bg-ink/10 hover:text-ink">
           Show answer
         </button>
       )}
@@ -57,7 +58,7 @@ export default function DeckControls({
           disabled={single}
           aria-label="Previous card"
           title="Previous (←)"
-          className="icon-btn w-11 h-11 border border-rule bg-surface"
+          className="icon-btn w-11 h-11"
         >
           <ChevronLeft size={20} />
         </button>
@@ -75,7 +76,7 @@ export default function DeckControls({
             aria-valuenow={currentIndex + 1}
           >
             <div
-              className="h-full bg-ink/50 rounded-full transition-[width] duration-200"
+              className="h-full bg-ink/30 rounded-full transition-[width] duration-200"
               style={{ width: `${((currentIndex + 1) / deckLength) * 100}%` }}
             />
           </div>
@@ -87,7 +88,7 @@ export default function DeckControls({
           disabled={single}
           aria-label="Next card"
           title="Next (→)"
-          className="icon-btn w-11 h-11 border border-rule bg-surface"
+          className="icon-btn w-11 h-11"
         >
           <ChevronRight size={20} />
         </button>

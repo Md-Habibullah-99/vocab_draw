@@ -21,6 +21,7 @@ const KEYS = {
   HISTORY: "flashcards.history.v1",
   POSITION: "flashcards.position.v1",
   CLOUD: "flashcards.cloud.v1",
+  SYNCED: "flashcards.synced.v1",
 };
 
 /** Default settings used the very first time the app loads. */
@@ -36,6 +37,9 @@ export const DEFAULT_SETTINGS = {
 
 /** crypto.randomUUID is missing on http:// pages and older WebViews. */
 export const randomId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+
+/** Unique across devices, so words added on two of them never collide. */
+export const newCardId = () => `card-${randomId()}`;
 
 function safeParse(rawValue, fallback) {
   if (rawValue === null) return fallback;
@@ -151,14 +155,13 @@ export function savePosition(position) {
 }
 
 /**
- * This device's cloud backup sign-in (see hooks/useCloudBackup.js). Holds a
- * session token, never the password. clearAllData leaves it alone: clearing
- * the words shouldn't sign the learner out of the place they can get
- * them back from.
+ * This device's account (see hooks/useCloudSync.js). Holds a
+ * session token, never the password. clearAllData leaves it alone; App.jsx
+ * signs out before clearing, so the account keeps its words.
  */
 export function loadCloudState() {
   const saved = safeParse(localStorage.getItem(KEYS.CLOUD), null);
-  return { email: null, token: null, auto: true, deviceId: randomId(), ...saved };
+  return { email: null, token: null, deviceId: randomId(), ...saved };
 }
 
 export function saveCloudState(state) {
@@ -168,6 +171,24 @@ export function saveCloudState(state) {
     console.error("Failed to save the cloud sign-in to localStorage.", err);
   }
 }
+
+/** The deck as this device and the server last agreed on it: { rev, deck }. */
+export const loadSyncedDeck = () => safeParse(localStorage.getItem(KEYS.SYNCED), null);
+
+export function saveSyncedDeck(synced) {
+  try {
+    if (synced) localStorage.setItem(KEYS.SYNCED, JSON.stringify(synced));
+    else localStorage.removeItem(KEYS.SYNCED);
+  } catch (err) {
+    // Without it, the next start compares with the account from scratch.
+    localStorage.removeItem(KEYS.SYNCED);
+    console.error("Failed to save the synced deck to localStorage.", err);
+  }
+}
+
+/** For noticing changes made in another tab (the "storage" event). */
+export const CLOUD_KEYS = { ACCOUNT: KEYS.CLOUD, SYNCED: KEYS.SYNCED };
+export const DECK_KEYS = { CARDS: KEYS.CARDS, TAGS: KEYS.TAGS, FORMAT_PROFILES: KEYS.FORMAT_PROFILES };
 
 export function clearAllData() {
   localStorage.removeItem(KEYS.POSITION);

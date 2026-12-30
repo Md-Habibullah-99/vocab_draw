@@ -24,9 +24,9 @@
   --c-surface: 255 252 246;
   --c-ink: 43 38 34;
   --c-rule: 219 207 185;
-  --c-accent: 176 67 43;
-  --c-sage: 74 107 78;
-  --c-brass: 133 99 40;
+  --c-accent: 166 60 37;
+  --c-sage: 69 101 73;
+  --c-brass: 122 90 34;
   --c-teal: 56 100 112;
   --c-shadow: 43 38 34;
 }
@@ -34,7 +34,7 @@
 :root.dark {
   color-scheme: dark;
   --c-paper: 26 23 20;
-  --c-surface: 38 34 30;
+  --c-surface: 46 41 36;
   --c-ink: 241 233 220;
   --c-rule: 74 66 57;
   --c-accent: 236 138 108;
@@ -169,8 +169,9 @@ body {
   .btn {
     @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-sm font-body text-sm font-medium transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100;
   }
-  .btn-primary { @apply bg-accent text-paper hover:bg-accent/90; }
-  .btn-success { @apply bg-sage text-paper hover:bg-sage/90; }
+  /* The one main action of a page or dialog. Never next to the flashcard:
+     there the card has to be what draws the eye. */
+  .btn-primary { @apply bg-accent text-paper hover:bg-accent/90 disabled:bg-ink/10 disabled:text-ink disabled:hover:bg-ink/10; }
   .btn-outline { @apply bg-surface border border-rule text-ink/80 hover:border-ink/40 hover:text-ink; }
   .btn-ghost { @apply text-ink/70 hover:bg-ink/[0.06] hover:text-ink; }
   .icon-btn {

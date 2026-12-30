@@ -2,7 +2,7 @@
 
 A client-side flashcard app for language learners. Vocabulary text is parsed in the browser (or ahead of time with the
 included Python script), and all progress is saved to `localStorage`.
-Learners can optionally create an account to back up online, through the
+Learners can optionally create an account to sync between devices, through the
 small backend in `api/`.
 
 ## Setup
@@ -47,19 +47,27 @@ The app's saved words live inside the app, separate from the website's
 browser storage. To move words between them, use Settings → Export, then
 Settings → Restore from backup on the other side.
 
-## Cloud backup
+## Account and sync
 
-Settings → Cloud backup. Learners create an account with an email and
-password; the app then saves words, tags, saved formats and settings a few
-seconds after each change. On a new phone, signing in offers to restore
-them. Recently viewed words aren't included.
+Settings → Account. Learners create an account with an email and password;
+words, tags, progress and saved formats are then the same on every device
+they sign in on. Settings (theme, shuffle…) and recently viewed words stay
+per device.
 
     app and website  →  api/ (on Vercel)  →  MongoDB Atlas
 
 The database password lives only on the server. Never put it in the app or
-in GitHub: anyone can unpack an APK. Each device keeps its last 7 daily
-backups, and an empty deck is never backed up. The server sends no emails,
-so a forgotten password is reset with the recovery code shown at sign-up.
+in GitHub: anyone can unpack an APK. The server sends no emails, so
+a forgotten password is reset with the recovery code shown at sign-up.
+
+How sync works (`src/hooks/useCloudSync.js`, `shared/syncMerge.js`): a
+change is sent within two seconds, and only the changed fields, so edits
+made on two devices are merged. A device on screen asks "anything new since
+version N?" every 10 seconds while it's in use, every minute after 5 idle
+minutes, and stops after an hour or when it's not on screen. An always-open
+connection would be a little faster, but would use up Vercel's free
+allowance. Offline changes are sent later. The server keeps a copy from
+each of the last 7 days with changes (Settings → Account → Earlier copies).
 
 ### Putting the server online (once)
 
@@ -180,7 +188,8 @@ To run it all locally: `MONGODB_URI=… npm run api` in one terminal and
 ## Project structure
 
 ```
-api/index.js                   Backend: accounts and backups in MongoDB
+api/index.js                   Backend: accounts and words in MongoDB
+shared/syncMerge.js            Combines changes from several devices (used by app and backend)
 parser.py                      Standalone Python parser (numbered text -> JSON)
 src/
   utils/
@@ -194,12 +203,12 @@ src/
     duplicates.js                Word+meaning duplicate detection (category/tags ignored)
     categoryTree.js              Categories, tags, multi-tag toggling, category merge, derived "unread"
     detectFormat.js              Guesses the layout of pasted text
-    cloudApi.js                  Calls the backup server
+    cloudApi.js                  Calls the backend
     native.js, theme.js          Android/browser differences; light/dark theme
     storage.js                   localStorage read/write + old-data migration
   hooks/
     useFlashcards.js             Cards, tags, format profiles, history, marking engine, persistence
-    useCloudBackup.js            When to back up, restore, and what must never be overwritten
+    useCloudSync.js              When to sync, first sign-in, earlier copies
     useDeckNavigation.js         Active deck position, shuffle, reveal-reset
     useKeyboardShortcuts.js      Space/Enter to flip, arrows to navigate, G/L to grade
     useDismiss.js                Escape / Android back close the topmost overlay
@@ -211,8 +220,9 @@ src/
     WordEditorSheet.jsx          Add / edit one word
     ui/                          Sheet (dialogs), Toast (messages with Undo)
     SettingsPanel.jsx            Slide-in settings drawer: preferences, export, restore, history, reset
-    CloudBackupPanel.jsx         Settings → Cloud backup
-    CloudAccountSheet.jsx        Sign in, create account, forgotten password
+    AccountPanel.jsx             Settings → Account
+    SignInSheet.jsx              Sign in, create account, forgotten password
+    ChooseWordsSheet.jsx         First sign-in on a device that already has words
     Tour.jsx                     Guided tour, one per page
     BulkSheets.jsx               Move / tag / rename dialogs for Manage
     ImportPanel.jsx              Presets/Questions/Build your own/Regex format selection + paste/file import

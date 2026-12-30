@@ -2,11 +2,11 @@
  * cloudApi.js
  * ------------
  * Talks to the backend (api/index.js), which keeps accounts and
- * backups in MongoDB. On Vercel it's at the website's own address; the
+ * words in MongoDB. On Vercel it's at the website's own address; the
  * Android app needs that address as VITE_API_URL at build time (see README).
- * Otherwise cloud backup isn't offered. The database password never gets here.
+ * Otherwise accounts aren't offered. The database password never gets here.
  */
-import { DEFAULT_SETTINGS, migrateCard } from "./storage.js";
+import { migrateCard } from "./storage.js";
 import { BUILT_IN_TAGS } from "./categoryTree.js";
 
 const API_URL = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
@@ -16,19 +16,19 @@ const TIMEOUT_MS = 40000;
 export const isCloudAvailable = !!API_URL || __SAME_ORIGIN_API__;
 
 const MESSAGES = {
-  signin: "Please sign in again to continue backing up.",
+  signin: "Please sign in again to continue syncing.",
   bad_email: "That doesn't look like an email address.",
   weak_password: "Use a password of at least 8 characters.",
   email_taken: "There's already an account with this email. Sign in instead.",
   wrong_password: "The email or password isn't right.",
   wrong_code: "The email or recovery code isn't right.",
   too_many_attempts: "Too many attempts. Please wait 15 minutes and try again.",
-  network: "Couldn't reach the backup server. Check your internet connection.",
+  network: "No connection to the server. Your changes are kept here and will sync later.",
   missing: "That backup no longer exists.",
   invalid: "This backup can't be read.",
-  empty: "There are no words to back up yet.",
-  too_large: "Your word list is too large to back up online. Use Export instead.",
-  server: "The backup server has a problem. Please try again later.",
+  empty: "There are no words to save yet.",
+  too_large: "Your word list is too large to sync. Use Export to back it up.",
+  server: "The server has a problem. Please try again later.",
 };
 
 /** `code` is a key of MESSAGES; `message` is ready to show. */
@@ -67,6 +67,16 @@ export const signIn = (email, password) => call("signIn", { email, password });
 export const signOut = (token) => call("signOut", {}, token);
 export const deleteAccount = (token, password) => call("deleteAccount", { password }, token);
 
+/**
+ * Sends `changes` (see shared/syncMerge.js) made since version `rev`.
+ * @returns {Promise<{rev: number, deck?: object}>} the new version, with the
+ *   whole deck if other devices changed something in the meantime
+ */
+export async function sync(token, { rev, changes }) {
+  if (changes && new Blob([JSON.stringify(changes)]).size > MAX_BYTES) throw new CloudError("too_large");
+  return call("sync", { rev, changes }, token);
+}
+
 /** @returns {Promise<Array<{id, savedAt, words, device, deviceId}>>} newest first */
 export const listBackups = async (token) => (await call("listBackups", {}, token)).backups;
 
@@ -76,7 +86,7 @@ export async function saveBackup(token, { id, data, deviceId }) {
   return call("saveBackup", { id, data, deviceId, device: deviceName() }, token);
 }
 
-/** @returns {Promise<{cards, tags, formatProfiles, settings}>} */
+/** @returns {Promise<{cards, tags, formatProfiles}>} */
 export const readBackup = async (token, id) => parseBackup((await call("readBackup", { id }, token)).data);
 
 /** Checks a backup before it replaces anything on this device. */
@@ -87,7 +97,6 @@ export function parseBackup(raw) {
     cards,
     tags: Array.isArray(raw.tags) && raw.tags.length > 0 ? raw.tags : BUILT_IN_TAGS,
     formatProfiles: Array.isArray(raw.formatProfiles) ? raw.formatProfiles : [],
-    settings: { ...DEFAULT_SETTINGS, ...raw.settings },
   };
 }
 

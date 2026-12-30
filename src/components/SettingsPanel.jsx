@@ -6,7 +6,7 @@
  * catalog-drawer metaphor used throughout the app.
  *
  * Sections:
- *  - Cloud backup — see CloudBackupPanel.jsx
+ *  - Account and sync — see AccountPanel.jsx
  *  - Appearance — system / light / dark theme
  *  - Study preferences (reset-on-navigation, audio, shuffle, reverse)
  *  - Export — download the word list as .txt or .json, scoped to
@@ -34,7 +34,7 @@
  *  - history: [{cardId, word, meaning, category, viewedAt}], most recent first
  *  - onClearHistory: () => void
  *  - onRestoreBackup: (cards: Array) => void — called with parsed cards from an uploaded backup file
- *  - cloud: what useCloudBackup returns
+ *  - cloud: what useCloudSync returns
  *  - onCloudRestored: (undo) => void
  *  - onReplayTour: () => void — shows the guided tour again
  *  - onOpenCard: (cardId) => void — jumps to a card in the study view (tapping a history entry)
@@ -61,7 +61,7 @@ import { ConfirmSheet } from "./ui/Sheet";
 import { useConfirm } from "./ui/Confirm";
 import { useToast } from "./ui/Toast";
 import Switch from "./ui/Switch";
-import CloudBackupPanel from "./CloudBackupPanel";
+import AccountPanel from "./AccountPanel";
 import { useDismiss } from "../hooks/useDismiss";
 import { EXPORT_SCOPES, buildTextExport, buildJsonExport, suggestExportFilename } from "../utils/exportWords";
 import { parseBackupFile } from "../utils/backupImport";
@@ -204,7 +204,7 @@ export default function SettingsPanel({
             </button>
 
             {cloud.available && (
-              <CloudBackupPanel cloud={cloud} wordCount={cards.length} onRestored={onCloudRestored} />
+              <AccountPanel cloud={cloud} onRestored={onCloudRestored} />
             )}
 
             {/* ----- Appearance ----- */}
@@ -460,7 +460,7 @@ export default function SettingsPanel({
         This removes all {cards.length} words, your tags and progress, saved formats, and history from this
         device.{" "}
         {cloud.email
-          ? "Backups in your account stay there."
+          ? "You'll be signed out here. Your account and your other devices keep the words."
           : "It can't be undone, so make a backup first if you might want them back."}
       </ConfirmSheet>
     </>

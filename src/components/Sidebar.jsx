@@ -234,7 +234,7 @@ export default function Sidebar({
                   type="button"
                   onClick={() => openCategory(category)}
                   className={`flex-1 flex flex-col gap-1.5 px-1.5 py-2.5 rounded-sm text-left font-body text-sm transition-colors min-w-0 ${
-                    isCategoryActive ? "text-accent font-medium" : "text-ink/85"
+                    isCategoryActive ? "text-ink font-semibold" : "text-ink/85"
                   } hover:bg-ink/[0.04] ${isDraggable ? "cursor-grab active:cursor-grabbing" : ""}`}
                 >
                   <span className="w-full flex items-center justify-between gap-2">
@@ -246,12 +246,12 @@ export default function Sidebar({
                     </span>
                   </span>
                   <span
-                    className="block w-full h-1 rounded-full bg-rule/60 overflow-hidden"
+                    className="block w-full h-[3px] rounded-full bg-rule/50 overflow-hidden"
                     role="img"
                     aria-label={`${learned} of ${counts.all} learned`}
                   >
                     <span
-                      className="block h-full rounded-full bg-sage transition-[width] duration-300"
+                      className="block h-full rounded-full bg-sage/50 transition-[width] duration-300"
                       style={{ width: `${counts.all ? (learned / counts.all) * 100 : 0}%` }}
                     />
                   </span>
@@ -335,7 +335,7 @@ export default function Sidebar({
                         onClick={() => handleSelect(category, "all")}
                         className={`w-full flex items-center justify-between px-2.5 min-h-[38px] rounded-sm font-body text-[13px] transition-colors ${
                           isCategoryActive && activeTag === "all"
-                            ? "bg-accent/10 text-accent font-medium"
+                            ? "bg-ink/[0.08] text-ink font-medium"
                             : "text-ink/65 hover:bg-ink/[0.04]"
                         }`}
                       >
@@ -353,7 +353,7 @@ export default function Sidebar({
                         onClick={() => handleSelect(category, UNREAD_TAG_ID)}
                         className={`w-full flex items-center justify-between px-2.5 min-h-[38px] rounded-sm font-body text-[13px] transition-colors ${
                           isCategoryActive && activeTag === UNREAD_TAG_ID
-                            ? "bg-accent/10 text-accent font-medium"
+                            ? "bg-ink/[0.08] text-ink font-medium"
                             : "text-ink/65 hover:bg-ink/[0.04]"
                         }`}
                       >
@@ -401,7 +401,7 @@ export default function Sidebar({
                             onClick={() => handleSelect(category, tag.id)}
                             className={`flex-1 min-w-0 flex items-center justify-between px-2.5 min-h-[38px] rounded-sm font-body text-[13px] transition-colors ${
                               isActive
-                                ? "bg-accent/10 text-accent font-medium"
+                                ? "bg-ink/[0.08] text-ink font-medium"
                                 : "text-ink/65 hover:bg-ink/[0.04]"
                             }`}
                           >
