@@ -9,7 +9,7 @@
  *  - onRestored: (undo: () => void) => void — after going back to a copy
  */
 import React, { useState } from "react";
-import { AlertCircle, ChevronRight, Cloud, History, RefreshCw } from "lucide-react";
+import { AlertCircle, ChevronRight, Cloud, History } from "lucide-react";
 import SignInSheet from "./SignInSheet";
 import PasswordField from "./ui/PasswordField";
 import Sheet from "./ui/Sheet";
@@ -31,7 +31,7 @@ export default function AccountPanel({ cloud, onRestored }) {
   const syncNow = async () => {
     try {
       await cloud.syncNow();
-      toast({ message: "Everything is up to date" });
+      toast({ message: "Synced" });
     } catch {}
   };
 
@@ -76,16 +76,10 @@ export default function AccountPanel({ cloud, onRestored }) {
           <p className="text-xs text-ink/65 mb-3" role="status">
             {status()}
           </p>
-          <div className="flex gap-2">
-            <button type="button" onClick={syncNow} disabled={!!busy} className="btn btn-outline flex-1">
-              <RefreshCw size={14} />
-              Sync now
-            </button>
-            <button type="button" onClick={openCopies} disabled={!!busy} className="btn btn-outline flex-1">
-              <History size={14} />
-              Earlier copies
-            </button>
-          </div>
+          <button type="button" onClick={openCopies} disabled={!!busy} className="btn btn-outline w-full">
+            <History size={14} />
+            Earlier copies
+          </button>
           <div className="mt-2 flex justify-between text-xs text-ink/65">
             <button
               type="button"
@@ -127,15 +121,13 @@ export default function AccountPanel({ cloud, onRestored }) {
           <AlertCircle size={13} className="flex-shrink-0 mt-0.5" />
           <span>
             {error.message}{" "}
-            {error.code === "signin" && (
-              <button
-                type="button"
-                onClick={() => setSignInMode("signIn")}
-                className="font-semibold underline underline-offset-2"
-              >
-                Sign in
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={error.code === "signin" ? () => setSignInMode("signIn") : syncNow}
+              className="font-semibold underline underline-offset-2"
+            >
+              {error.code === "signin" ? "Sign in" : "Try again"}
+            </button>
           </span>
         </p>
       )}

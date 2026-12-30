@@ -3,18 +3,17 @@
  * ------------
  * The "card-catalog drawer" navigation. Top level = categories (with
  * "All Words" pinned first), each expandable to show its tag sub-views:
- * All, Unread, Difficult, Easy, Favorite, Done, plus any custom tags —
- * each with a live count.
+ * Unread, Difficult, Easy, Favorite, Done, plus any custom tags — each
+ * with a live count. The category's name itself opens all of its words.
  *
  * "Unread" is a DERIVED sub-view (see UNREAD_TAG_ID in categoryTree.js):
  * it's every card that doesn't have "done" yet, computed on the fly.
- * It's rendered right under "All" but has no rename/delete controls and
+ * It's listed first, but has no rename/delete controls and
  * never appears as a button on the flashcard — there's nothing to
  * toggle, so it can never drift out of sync with the real tags.
  *
- * Category management: every category except "All Words" has a small
- * overflow menu for merging it into another existing category (or
- * renaming it, by "merging" into a brand-new name).
+ * Renaming and deleting categories is on the Manage page. Here one can
+ * only be dragged onto another to merge them.
  *
  * Tag management: each expanded category's tag list ends with an
  * "+ New tag" control; custom tags additionally show rename/delete
@@ -34,12 +33,11 @@
  */
 
 import React, { useState, useEffect } from "react";
-import { ChevronRight, MoreVertical, Plus, Pencil, Trash2, Check, X } from "lucide-react";
+import { ChevronRight, Plus, Pencil, Trash2, Check, X } from "lucide-react";
 import { tagLabel, ALL_WORDS_CATEGORY, UNREAD_TAG_ID } from "../utils/categoryTree";
 import { useCategoryMergeDrag } from "../hooks/useCategoryMergeDrag";
 import { useDismiss } from "../hooks/useDismiss";
 import { ConfirmSheet } from "./ui/Sheet";
-import { useConfirm } from "./ui/Confirm";
 import MergeConfirmModal from "./MergeConfirmModal";
 
 export default function Sidebar({
@@ -60,9 +58,6 @@ export default function Sidebar({
   // one closes the previous (both animate, see the grid wrapper below).
   // Starts on the deck being studied, so a restored position shows its tags.
   const [expandedCategory, setExpandedCategory] = useState(() => activeCategory || ALL_WORDS_CATEGORY);
-  const [categoryMenuOpenFor, setCategoryMenuOpenFor] = useState(null);
-  const [mergeTargetFor, setMergeTargetFor] = useState(null); // category currently being merged/renamed
-  const [mergeInputValue, setMergeInputValue] = useState("");
   const [addingTagFor, setAddingTagFor] = useState(null); // category currently adding a new tag (any category triggers global add)
   const [newTagLabel, setNewTagLabel] = useState("");
   const [renamingTagId, setRenamingTagId] = useState(null);
@@ -87,18 +82,7 @@ export default function Sidebar({
     cancelDropMerge,
   } = useCategoryMergeDrag(onMergeCategory);
 
-  // Close the ⋮ menu when clicking anywhere outside it.
-  useEffect(() => {
-    if (!categoryMenuOpenFor) return undefined;
-    const close = (event) => {
-      if (!event.target.closest?.("[data-category-menu]")) setCategoryMenuOpenFor(null);
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [categoryMenuOpenFor]);
-
   useDismiss(!!isMobileOpen, onRequestClose);
-  useDismiss(!!categoryMenuOpenFor, () => setCategoryMenuOpenFor(null));
 
   const [tagToDelete, setTagToDelete] = useState(null);
 
@@ -111,33 +95,6 @@ export default function Sidebar({
 
   const toggleExpanded = (category) => {
     setExpandedCategory((prev) => (prev === category ? null : category));
-  };
-
-  const startMerge = (category) => {
-    setMergeTargetFor(category);
-    setMergeInputValue("");
-    setCategoryMenuOpenFor(null);
-  };
-
-  const confirm = useConfirm();
-  const confirmMerge = async () => {
-    const from = mergeTargetFor;
-    const name = mergeInputValue.trim();
-    if (from && name && name !== from) {
-      const existing = categories.find((c) => c !== from && c.toLowerCase() === name.toLowerCase());
-      if (existing === ALL_WORDS_CATEGORY) return;
-      if (existing) {
-        const ok = await confirm({
-          title: "Merge categories?",
-          message: `You already have “${existing}”. Every word in “${from}” will move there, and “${from}” will be removed.`,
-          confirmLabel: "Merge",
-        });
-        if (!ok) return;
-      }
-      onMergeCategory(from, existing || name);
-    }
-    setMergeTargetFor(null);
-    setMergeInputValue("");
   };
 
   const startAddTag = (category) => {
@@ -194,7 +151,6 @@ export default function Sidebar({
           const isCategoryActive = activeCategory === category;
           const counts = getCounts(category);
           const learned = counts.all - counts[UNREAD_TAG_ID];
-          const isMergingThis = mergeTargetFor === category;
           const canManageCategory = category !== ALL_WORDS_CATEGORY;
           // "All Words" is a pseudo-category (every card): it can't be
           // dragged away (there's nothing to merge it into) and can't be
@@ -209,7 +165,11 @@ export default function Sidebar({
             <li key={category} className="px-2">
               <div
                 className={`flex items-center gap-1 rounded-sm transition-colors ${
-                  isDragOverTarget ? "bg-accent/10 ring-1 ring-accent/50" : ""
+                  isDragOverTarget
+                    ? "bg-accent/10 ring-1 ring-accent/50"
+                    : isCategoryActive && activeTag === "all"
+                      ? "bg-ink/[0.08]"
+                      : ""
                 } ${isBeingDragged ? "opacity-40" : ""}`}
                 draggable={isDraggable}
                 onDragStart={isDraggable ? (e) => handleDragStart(e, category) : undefined}
@@ -256,66 +216,7 @@ export default function Sidebar({
                     />
                   </span>
                 </button>
-
-                {canManageCategory && (
-                  <div className="relative flex-shrink-0" data-category-menu>
-                    <button
-                      type="button"
-                      onClick={() => setCategoryMenuOpenFor((prev) => (prev === category ? null : category))}
-                      aria-label={`Manage ${category}`}
-                      className="p-2.5 rounded-sm text-ink/60 hover:text-ink hover:bg-ink/[0.06]"
-                    >
-                      <MoreVertical size={14} />
-                    </button>
-
-                    {categoryMenuOpenFor === category && (
-                      <div className="absolute right-0 top-full mt-1 z-20 bg-surface border border-rule rounded-sm shadow-pop py-1 w-48">
-                        <button
-                          type="button"
-                          onClick={() => startMerge(category)}
-                          className="w-full text-left px-3 min-h-[40px] text-[13px] text-ink/80 hover:bg-ink/[0.05] flex items-center gap-2"
-                        >
-                          <Pencil size={12} />
-                          Rename / merge into…
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
-
-              {isMergingThis && (
-                <div className="ml-7 mb-2 flex items-center gap-1.5">
-                  <input
-                    autoFocus
-                    type="text"
-                    value={mergeInputValue}
-                    onChange={(e) => setMergeInputValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") confirmMerge();
-                      if (e.key === "Escape") setMergeTargetFor(null);
-                    }}
-                    placeholder="New or existing category name"
-                    className="flex-1 min-w-0 bg-surface border border-rule rounded-sm px-2.5 min-h-[38px] text-base sm:text-[13px] text-ink focus:outline-none focus:border-accent"
-                  />
-                  <button
-                    type="button"
-                    onClick={confirmMerge}
-                    aria-label="Confirm"
-                    className="p-2.5 rounded-sm text-sage hover:bg-sage/10"
-                  >
-                    <Check size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMergeTargetFor(null)}
-                    aria-label="Cancel"
-                    className="p-2.5 rounded-sm text-ink/65 hover:bg-ink/[0.05]"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              )}
 
               {/* Animated open/close: a grid row going 0fr <-> 1fr animates
                   to the list's real height, whatever it is. Closed lists
@@ -329,21 +230,6 @@ export default function Sidebar({
               >
                 <div className="overflow-hidden min-h-0">
                   <ul className="ml-5 mb-1 border-l border-rule pl-2">
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => handleSelect(category, "all")}
-                        className={`w-full flex items-center justify-between px-2.5 min-h-[38px] rounded-sm font-body text-[13px] transition-colors ${
-                          isCategoryActive && activeTag === "all"
-                            ? "bg-ink/[0.08] text-ink font-medium"
-                            : "text-ink/65 hover:bg-ink/[0.04]"
-                        }`}
-                      >
-                        <span>{tagLabel("all")}</span>
-                        <span className="font-mono text-[11px] text-ink/65">{counts.all}</span>
-                      </button>
-                    </li>
-
                     {/* Derived "Unread" row — every card without the "done" tag.
                       No rename/delete here: it isn't a real tag, just a
                       standing filter, so it can never get out of sync. */}

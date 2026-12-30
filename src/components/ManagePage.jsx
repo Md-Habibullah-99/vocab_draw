@@ -257,15 +257,6 @@ export default function ManagePage({
               </button>
             )}
           </div>
-          <button
-            type="button"
-            data-tour="add-word"
-            onClick={() => onAddWord(isRealCategory && !search ? category : "")}
-            className="btn btn-outline flex-shrink-0"
-          >
-            <Plus size={17} />
-            Add word
-          </button>
         </div>
       </div>
 

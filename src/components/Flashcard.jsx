@@ -6,8 +6,9 @@
  *  - Clicking ANYWHERE on the card boundary performs a 3D flip
  *    (rotateY) between the word side and the meaning side, rather than
  *    a simple fade — this is the app's signature interaction.
- *  - Tag buttons (Difficult / Easy / Favorite / Done + any custom tags)
- *    sit below the card so they're always reachable without flipping.
+ *  - Tag buttons (Easy / Favorite + any custom tags) sit below the card
+ *    so they're always reachable without flipping. Difficult and Done are
+ *    the two big buttons under them (DeckControls.jsx).
  *    A card can hold MULTIPLE tags at once (e.g. "Easy" + "Done"); the
  *    only exception is Difficult/Easy, which are mutually exclusive —
  *    selecting one silently clears the other (enforced in
@@ -16,6 +17,7 @@
  * Props:
  *  - card: the active flashcard object { id, word, meaning, example, exampleMeaning, statuses }
  *  - tags: the full active tag list (built-ins + custom), each { id, label, builtIn }
+ *  - position: "3 / 24", shown in the card's header strip
  *  - isRevealed: boolean — whether the meaning side is currently showing
  *  - onToggleReveal: () => void — called when the card is clicked
  *  - onToggleTag: (tagId) => void — called when a tag button is pressed
@@ -34,8 +36,6 @@
 import React from "react";
 import {
   Heart,
-  CircleCheck,
-  TriangleAlert,
   Sparkles,
   Tag as TagIcon,
   Volume2,
@@ -43,23 +43,22 @@ import {
 } from "lucide-react";
 
 // Tinted rather than filled, so a tagged card doesn't get a bright button
-// competing with the word. Visual treatment for the four built-in tags. Custom tags fall back to
+// competing with the word. Visual treatment for the built-in tags. Custom tags fall back to
 // a generic ink-colored treatment with a plain tag icon.
 const BUILT_IN_STYLES = {
-  difficult: {
-    Icon: TriangleAlert,
-    activeClasses: "bg-accent/10 text-accent",
-  },
   easy: { Icon: Sparkles, activeClasses: "bg-teal/10 text-teal" },
   favorite: { Icon: Heart, activeClasses: "bg-brass/10 text-brass" },
-  done: { Icon: CircleCheck, activeClasses: "bg-sage/10 text-sage" },
 };
+
+/** Marked with the big buttons in DeckControls.jsx instead. */
+const MARK_IDS = ["difficult", "done"];
 
 const CUSTOM_STYLE = { Icon: TagIcon, activeClasses: "bg-ink/10 text-ink" };
 
 export default function Flashcard({
   card,
   tags,
+  position,
   isRevealed,
   onToggleReveal,
   onToggleTag,
@@ -109,7 +108,7 @@ export default function Flashcard({
 
       <div
         data-tour="card"
-        className="relative w-full flex-1 min-h-[12rem] max-h-[25rem]"
+        className="relative w-full flex-1 min-h-[12rem] max-h-[27rem]"
         style={{
           transform: isDragging
             ? `translateX(${dragOffset}px) rotate(${dragOffset / 40}deg)`
@@ -124,7 +123,10 @@ export default function Flashcard({
           key={card.id}
           className={`absolute inset-0 ${direction === "previous" ? "card-enter-prev" : "card-enter-next"}`}
         >
-          <div className="flip-perspective w-full h-full">
+          {/* The shadow and edge sit behind the flipping faces, not on them:
+              some browsers cut them off around 3D-transformed elements. */}
+          <div aria-hidden="true" className="absolute inset-0 border border-rule rounded-card shadow-study" />
+          <div className="flip-perspective relative w-full h-full">
             <button
               type="button"
               data-flashcard
@@ -136,7 +138,7 @@ export default function Flashcard({
               }`}
             >
               {/* FRONT FACE */}
-              <CardFace active={!isRevealed} headerLabel={front.label}>
+              <CardFace active={!isRevealed} headerLabel={front.label} position={position} hint="Tap to see the answer">
                 <span
                   className={`font-display font-semibold text-ink text-center break-words ${fitTextClass(
                     front.text,
@@ -148,7 +150,7 @@ export default function Flashcard({
               </CardFace>
 
               {/* BACK FACE — answer, plus the prompt repeated in the header strip */}
-              <CardFace back active={isRevealed} headerLabel={back.label} headerText={front.text}>
+              <CardFace back active={isRevealed} headerLabel={back.label} headerText={front.text} position={position}>
                 <span
                   className={`font-display font-semibold text-accent text-center break-words ${fitTextClass(
                     back.text,
@@ -176,6 +178,7 @@ export default function Flashcard({
       {/* Tags: a card can hold several of these at once */}
       <div className="flex flex-wrap gap-1 sm:gap-1.5 mt-5 justify-center" role="group" aria-label="Tags for this card" data-tour="tags">
         {tags.map((tag, index) => {
+          if (MARK_IDS.includes(tag.id)) return null;
           const isActive = Array.isArray(card.statuses) && card.statuses.includes(tag.id);
           const { Icon, activeClasses } = BUILT_IN_STYLES[tag.id] || CUSTOM_STYLE;
           const shortcut = index < 9 ? String(index + 1) : undefined;
@@ -226,10 +229,10 @@ function fitTextClass(text = "", base = "lg") {
  * above a single hairline.
  * The content sits below the rule, so lines never run through the text.
  */
-function CardFace({ back = false, active, headerLabel, headerText, children }) {
+function CardFace({ back = false, active, headerLabel, headerText, position, hint, children }) {
   return (
     <div
-      className={`flip-face ${back ? "flip-face-back" : ""} absolute inset-0 bg-surface border border-rule rounded-card shadow-study flex flex-col overflow-hidden ${
+      className={`flip-face ${back ? "flip-face-back" : ""} absolute inset-0 bg-surface border border-rule rounded-card flex flex-col overflow-hidden ${
         active ? "flip-face-active" : ""
       }`}
     >
@@ -240,12 +243,14 @@ function CardFace({ back = false, active, headerLabel, headerText, children }) {
         {headerText && (
           <span className="font-display text-[15px] text-ink/75 truncate">{headerText}</span>
         )}
+        <span className="ml-auto flex-shrink-0 font-mono text-xs text-ink/65">{position}</span>
       </div>
       <div className="relative flex-1 min-h-0 overflow-y-auto flex flex-col px-6 py-4">
         {/* my-auto rather than justify-center: long content then scrolls
             from its first line instead of being cut off at the top. */}
         <div className="my-auto flex flex-col items-center">{children}</div>
       </div>
+      {hint && <p className="eyebrow pb-4 text-center">{hint}</p>}
     </div>
   );
 }

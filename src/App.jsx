@@ -204,25 +204,25 @@ export default function App() {
   viewRef.current = { category: activeCategory, tag: activeTag };
 
   /**
-   * Grades the flipped card and moves on. "Got it" is the Done tag and
-   * "Still learning" is Difficult, so the deck list's filters double as
-   * review piles.
+   * Marks the card "done" or "difficult" and moves on, flipped or not. The
+   * two replace each other, so the deck list's filters double as review
+   * piles. Marking it the same again keeps the mark: "still difficult".
    */
-  const handleGrade = (gotIt) => {
-    if (!currentCard || !isRevealed) return;
+  const handleMark = (tagId) => {
+    if (!currentCard) return;
     const card = currentCard;
     const previous = card.statuses || [];
-    const kept = previous.filter((id) => !["done", "difficult"].includes(id));
-    const statuses = gotIt ? [...kept, "done"] : [...kept.filter((id) => id !== "easy"), "difficult"];
+    const replaced = ["done", "difficult", ...getExclusiveTagsFor(tagId)];
+    const statuses = [...previous.filter((id) => !replaced.includes(id)), tagId];
 
     hapticTap();
     updateCard(card.id, { statuses });
-    // If the new tags drop the card from this view (Got it while studying
+    // If the new tags drop the card from this view (Done while studying
     // Unread), the next card takes its place without navigating.
     const staysInView = filterByTag([{ ...card, statuses }], activeTag).length > 0;
     if (staysInView) goNext();
 
-    const tagName = tags.find((t) => t.id === (gotIt ? "done" : "difficult"))?.label;
+    const tagName = tags.find((t) => t.id === tagId)?.label;
     toast({
       message: `“${card.word}” marked ${tagName}`,
       action: {
@@ -399,7 +399,7 @@ export default function App() {
     onPrevious: goPrevious,
     onToggleTagAt: handleToggleTagAt,
     onSpeak: canSpeak ? handleSpeak : undefined,
-    onGrade: handleGrade,
+    onMark: handleMark,
     enabled: isHomeRoute && hasExistingCards && !showDuplicateReview,
   });
 
@@ -520,7 +520,7 @@ export default function App() {
                   isRevealed={isRevealed}
                   onToggleReveal={toggleReveal}
                   onToggleTag={handleToggleTag}
-                  onGrade={handleGrade}
+                  onMark={handleMark}
                   onEditCard={() => openEditCard(currentCard)}
                   currentIndex={currentIndex}
                   deckLength={deckLength}

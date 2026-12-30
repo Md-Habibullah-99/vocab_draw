@@ -38,7 +38,7 @@ export default function HomeView({
   isRevealed,
   onToggleReveal,
   onToggleTag,
-  onGrade,
+  onMark,
   onEditCard,
   currentIndex,
   deckLength,
@@ -160,6 +160,7 @@ export default function HomeView({
           <Flashcard
             card={currentCard}
             tags={tags}
+            position={`${currentIndex + 1} / ${deckLength}`}
             isRevealed={isRevealed}
             onToggleReveal={onToggleReveal}
             onToggleTag={onToggleTag}
@@ -180,19 +181,18 @@ export default function HomeView({
           />
           {currentCard && (
             <DeckControls
-              currentIndex={currentIndex}
+              card={currentCard}
+              tags={tags}
               deckLength={deckLength}
-              isRevealed={isRevealed}
-              onReveal={onToggleReveal}
-              onGrade={onGrade}
+              onMark={onMark}
               onPrevious={onPrevious}
               onNext={onNext}
             />
           )}
           {currentCard && (
             <p className="hidden lg:block text-center text-xs text-ink/60 mt-5">
-              <Kbd>Space</Kbd> flip &nbsp; <Kbd>←</Kbd> <Kbd>→</Kbd> move &nbsp; <Kbd>L</Kbd> still
-              learning &nbsp; <Kbd>G</Kbd> got it &nbsp; <Kbd>1</Kbd>–<Kbd>{Math.min(tags.length, 9)}</Kbd> tag
+              <Kbd>Space</Kbd> flip &nbsp; <Kbd>←</Kbd> <Kbd>→</Kbd> move &nbsp; <Kbd>L</Kbd>{" "}
+              {tagLabel("difficult", tags)} &nbsp; <Kbd>G</Kbd> {tagLabel("done", tags)}
               {canSpeak && (
                 <>
                   {" "}
@@ -211,7 +211,7 @@ export default function HomeView({
 function EmptyDeck({ category, isUnread, tagName, onShowAll }) {
   const Icon = isUnread ? PartyPopper : Layers;
   return (
-    <div className="flex flex-col items-center justify-center flex-1 min-h-[16rem] max-h-[25rem] rounded-card border-2 border-dashed border-rule px-6 text-center">
+    <div className="flex flex-col items-center justify-center flex-1 min-h-[16rem] max-h-[27rem] rounded-card border-2 border-dashed border-rule px-6 text-center">
       <span
         className={`flex items-center justify-center w-14 h-14 rounded-full mb-3 ${
           isUnread ? "bg-sage/15 text-sage" : "bg-ink/[0.06] text-ink/65"

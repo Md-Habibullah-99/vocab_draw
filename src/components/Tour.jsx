@@ -25,13 +25,13 @@ export const TOURS = {
       title: "Welcome to Vocabulary Drawer",
       text: "A 30-second look at how to study. You can skip it, and replay it any time from Settings.",
     },
-    { target: "card", title: "Your card", text: "Try to remember the meaning, then tap the card to flip it." },
+    { target: "card", title: "Your card", text: "Try to remember the meaning, then tap the card to see it." },
     {
       target: "grade",
-      title: "Show the answer, then grade yourself",
-      text: "“Got it” marks the word as learned. “Still learning” puts it with your difficult words. Both move on to the next card.",
+      title: "How did it go?",
+      text: "Knew it? Tap Done. Not yet? Tap Difficult, and find it later among your difficult words. Both move on to the next card.",
     },
-    { target: "tags", title: "Tags", text: "Mark a word as a favorite, easy or difficult to find it again later." },
+    { target: "tags", title: "Tags", text: "Mark a word as easy or a favorite, or make your own tags in the deck list." },
     {
       target: "deck",
       title: "Choose what to study",
@@ -79,7 +79,6 @@ export const TOURS = {
       title: "Change many words at once",
       text: "In a category, tap Select, or press and hold a word, then move, tag or delete them together.",
     },
-    { target: "add-word", title: "Add a word", text: "It goes into the category you have open." },
   ],
 };
 

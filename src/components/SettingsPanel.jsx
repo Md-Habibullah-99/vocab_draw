@@ -44,9 +44,7 @@ import React, { useState, useRef, useEffect } from "react";
 import {
   X,
   Volume2,
-  Shuffle,
   RotateCcw,
-  Repeat,
   Trash2,
   Download,
   Upload,
@@ -278,22 +276,6 @@ export default function SettingsPanel({
                   </div>
                 )}
               </div>
-
-              <ToggleRow
-                Icon={Shuffle}
-                title="Shuffle mode"
-                description="Randomize the card order within whatever category you're viewing."
-                checked={settings.shuffleMode}
-                onChange={(value) => onUpdateSetting("shuffleMode", value)}
-              />
-
-              <ToggleRow
-                Icon={Repeat}
-                title="Reverse flashcard mode"
-                description="Show the meaning first and guess the word — the back reveals the word, example, and its meaning."
-                checked={settings.reverseFlashcardMode}
-                onChange={(value) => onUpdateSetting("reverseFlashcardMode", value)}
-              />
             </div>
 
             {/* ----- Export ----- */}

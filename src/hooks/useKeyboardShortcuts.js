@@ -7,7 +7,7 @@
  *   ArrowRight      -> next card
  *   ArrowLeft       -> previous card
  *   1 – 9           -> toggle the Nth tag on the current card
- *   G / L           -> grade a flipped card: "Got it" / "Still learning"
+ *   G / L           -> mark as Done / Difficult and go to the next card
  *   P               -> pronounce the current word (when audio is on)
  *
  * Guards against firing while the user is typing in any text input,
@@ -39,7 +39,7 @@ export function useKeyboardShortcuts({
   onPrevious,
   onToggleTagAt,
   onSpeak,
-  onGrade,
+  onMark,
   enabled = true,
 }) {
   useEffect(() => {
@@ -74,11 +74,11 @@ export function useKeyboardShortcuts({
           break;
         case "g":
         case "G":
-          onGrade?.(true);
+          onMark?.("done");
           break;
         case "l":
         case "L":
-          onGrade?.(false);
+          onMark?.("difficult");
           break;
         case "p":
         case "P":
@@ -98,5 +98,5 @@ export function useKeyboardShortcuts({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onFlip, onNext, onPrevious, onToggleTagAt, onSpeak, onGrade, enabled]);
+  }, [onFlip, onNext, onPrevious, onToggleTagAt, onSpeak, onMark, enabled]);
 }

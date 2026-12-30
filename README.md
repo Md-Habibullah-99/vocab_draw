@@ -90,9 +90,9 @@ To run it all locally: `MONGODB_URI=… npm run api` in one terminal and
 
 ## Features
 
-- **Study by grading** — flip a card, then **Got it** (tags it Done) or
-  **Still learning** (tags it Difficult) to move on, with Undo. Previous,
-  Next and swiping browse without grading.
+- **Study by marking** — tap the card to flip it, then **Done** or
+  **Difficult** to tag it and move on, with Undo. Previous, Next and
+  swiping browse without marking.
 - **Automatic format detection** — paste a list and the format is picked
   for you (`utils/detectFormat.js`), with a live preview and word count.
   The options below are there when the guess is wrong.
@@ -132,9 +132,8 @@ To run it all locally: `MONGODB_URI=… npm run api` in one terminal and
   a word with multiple tags appears once under each one it belongs to).
 - **History** — Settings shows the last 30 distinct words you've
   viewed, most recent first. Tap one to open its card.
-- **Mergeable / renameable main categories** — use the ⋮ menu next to
-  any category (except "All Words") to merge it into another category
-  or just rename it.
+- **Mergeable / renameable main categories** — open a category
+  in Manage and tap Rename; an existing name merges the two.
 - **Custom sub-categories (tags)** — beyond the built-in Difficult /
   Easy / Favorite / Done, add your own tags from any category's "+ New
   tag" control. Tags can be renamed; custom tags can also be deleted.
@@ -168,7 +167,7 @@ To run it all locally: `MONGODB_URI=… npm run api` in one terminal and
   item or in bulk.
 - **Keyboard navigation** — Space or Enter flips the active card,
   ArrowRight/ArrowLeft move to the next/previous card, 1–9 toggle the
-  card's tags, G / L grade a flipped card (got it / still learning), P pronounces the word, Escape closes open drawers.
+  card's tags, G / L mark it Done / Difficult and go on, P pronounces the word, Escape closes open drawers.
   Disabled automatically while typing in any text field.
 - **Study view** — a deck bar names the deck you're in and how much of it
   you've learned (tap it on mobile to switch decks), with Shuffle and
@@ -210,12 +209,12 @@ src/
     useFlashcards.js             Cards, tags, format profiles, history, marking engine, persistence
     useCloudSync.js              When to sync, first sign-in, earlier copies
     useDeckNavigation.js         Active deck position, shuffle, reveal-reset
-    useKeyboardShortcuts.js      Space/Enter to flip, arrows to navigate, G/L to grade
+    useKeyboardShortcuts.js      Space/Enter to flip, arrows to navigate, G/L to mark
     useDismiss.js                Escape / Android back close the topmost overlay
   components/
     Sidebar.jsx                  Category "drawer" + tag sub-filters, category/tag management
     Flashcard.jsx                The interactive index-card (click-to-flip, multi-tag buttons)
-    DeckControls.jsx             Show answer, grading, Previous / Next
+    DeckControls.jsx             Previous, Difficult, Done, Next
     ManagePage.jsx               Searchable word list grouped by category
     WordEditorSheet.jsx          Add / edit one word
     ui/                          Sheet (dialogs), Toast (messages with Undo)
