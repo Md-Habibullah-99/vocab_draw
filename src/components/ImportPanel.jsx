@@ -541,6 +541,21 @@ export default function ImportPanel({
 
           {showFormatPanel && (
             <div className="panel p-4 mt-2">
+              {!isAutoFormat && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    chooseMode("preset");
+                    setPreset("smart");
+                    setSeparator("auto");
+                    setIsAutoFormat(true);
+                  }}
+                  className="btn btn-ghost w-full mb-2"
+                >
+                  <Sparkles size={15} />
+                  Detect the format automatically
+                </button>
+              )}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mb-4">
                 {[
                   { id: "preset", label: "Presets" },

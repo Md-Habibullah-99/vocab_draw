@@ -76,6 +76,7 @@ export default function HomeView({
         ? { label: "Study those", onClick: () => onSelectCategory(activeCategory, UNREAD_TAG_ID) }
         : undefined,
       duration: 5000,
+      yields: true,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lapCount]);
@@ -110,6 +111,11 @@ export default function HomeView({
         ref={swipeRef}
         className="flex-1 min-w-0 flex flex-col items-center px-4 sm:px-6 py-3 sm:py-6 overflow-y-auto overflow-x-hidden"
         style={{ touchAction: "pan-y" }}
+        onClick={(e) => {
+          // After a mouse click, Space should flip the card again, not
+          // press the clicked button a second time.
+          if (e.detail > 0) e.target.closest("button")?.blur();
+        }}
       >
         {/* Fills the page so the card can take whatever height is left
             over, which keeps the buttons on screen on any phone. */}

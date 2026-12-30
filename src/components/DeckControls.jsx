@@ -4,7 +4,7 @@
  * The one row of buttons under the card, within thumb reach: Previous,
  * the two marks that say how it went (Difficult / Done, under whatever
  * names the learner gave those tags), Next. A mark tags the card and moves
- * on. They stay in place whether the card is flipped or not.
+ * on; on a card that already has it, it takes the mark off. They stay in place whether the card is flipped or not.
  *
  * Every action has one button: flipping is a tap on the card itself, and
  * these two tags aren't repeated among the tags in Flashcard.jsx.
@@ -44,7 +44,7 @@ export default function DeckControls({ card, tags, deckLength, onMark, onPreviou
               type="button"
               onClick={() => onMark(id)}
               aria-pressed={isActive}
-              title={`Mark as ${label}, next card (${key})`}
+              title={isActive ? `Remove ${label} (${key})` : `Mark as ${label}, next card (${key})`}
               className={`btn flex-1 min-w-0 min-h-[52px] px-2 text-[15px] ${
                 isActive ? activeClasses : "bg-ink/[0.06] text-ink/80 hover:bg-ink/10 hover:text-ink"
               }`}

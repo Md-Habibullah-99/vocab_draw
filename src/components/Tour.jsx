@@ -29,7 +29,7 @@ export const TOURS = {
     {
       target: "grade",
       title: "How did it go?",
-      text: "Knew it? Tap Done. Not yet? Tap Difficult, and find it later among your difficult words. Both move on to the next card.",
+      text: "Knew it? Tap Done. Not yet? Tap Difficult, and find it later among your difficult words. Both move on to the next card. Tapped by mistake? Tap it again on that card.",
     },
     { target: "tags", title: "Tags", text: "Mark a word as easy or a favorite, or make your own tags in the deck list." },
     {

@@ -6,6 +6,8 @@
  * right corner free, where Settings and the close buttons are.
  *
  *   const toast = useToast();
+ * `yields: true` is for messages that mustn't push out an Undo.
+ *
  *   toast({ message: "Word deleted", action: { label: "Undo", onClick } });
  */
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
@@ -16,7 +18,10 @@ export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }) {
   const [toast, setToast] = useState(null);
-  const show = useCallback((next) => setToast({ ...next, key: Date.now() + Math.random() }), []);
+  const show = useCallback((next) =>
+      setToast((current) =>
+        next.yields && current?.action ? current : { ...next, key: Date.now() + Math.random() },
+      ), []);
   const dismiss = () => setToast(null);
 
   useEffect(() => {

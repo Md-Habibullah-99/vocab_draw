@@ -125,7 +125,7 @@ export default function Flashcard({
         >
           {/* The shadow and edge sit behind the flipping faces, not on them:
               some browsers cut them off around 3D-transformed elements. */}
-          <div aria-hidden="true" className="absolute inset-0 border border-rule rounded-card shadow-study" />
+          <div aria-hidden="true" className="absolute inset-0 border border-rule rounded-card card-lift" />
           <div className="flip-perspective relative w-full h-full">
             <button
               type="button"

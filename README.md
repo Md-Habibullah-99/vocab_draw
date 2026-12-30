@@ -91,7 +91,8 @@ To run it all locally: `MONGODB_URI=… npm run api` in one terminal and
 ## Features
 
 - **Study by marking** — tap the card to flip it, then **Done** or
-  **Difficult** to tag it and move on, with Undo. Previous, Next and
+  **Difficult** to tag it and move on, with Undo. Pressing
+  the same one again on a marked card takes the mark off. Previous, Next and
   swiping browse without marking.
 - **Automatic format detection** — paste a list and the format is picked
   for you (`utils/detectFormat.js`), with a live preview and word count.

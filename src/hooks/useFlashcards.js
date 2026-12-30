@@ -76,7 +76,9 @@ export function useFlashcards() {
    * want to *merge* instead of replace should do so before calling this.
    */
   const importCards = useCallback((newCards) => {
-    setCards(newCards.map((c) => ({ ...c, id: newCardId() })));
+    const added = newCards.map((c) => ({ ...c, id: newCardId() }));
+    setCards(added);
+    return added.map((c) => c.id);
   }, []);
 
   /**
@@ -102,6 +104,7 @@ export function useFlashcards() {
    *   how the duplicate-resolution UI says "add everything EXCEPT the
    *   ones I chose to skip" without needing this function to re-run
    *   duplicate detection itself.
+   * @returns {string[]} the new cards' ids, for Undo
    */
   const addCards = useCallback((newCards, options = {}) => {
     const { skipDuplicateIds } = options;
@@ -112,6 +115,7 @@ export function useFlashcards() {
     // Ids from the parsers restart at 1 for every list.
     const added = cardsToAdd.map((c) => ({ ...c, id: newCardId() }));
     setCards((prev) => [...prev, ...added]);
+    return added.map((c) => c.id);
   }, []);
 
   /**
@@ -156,6 +160,7 @@ export function useFlashcards() {
     // Ids from the parsers restart at 1 for every list.
     const added = cardsToAdd.map((c) => ({ ...c, id: newCardId() }));
     setCards((prev) => [...prev, ...added]);
+    return added.map((c) => c.id);
   }, []);
 
   /**
@@ -287,6 +292,7 @@ export function useFlashcards() {
       };
       return [...prev, newCard];
     });
+    return id;
   }, []);
 
   /**
@@ -334,19 +340,20 @@ export function useFlashcards() {
 
   // ---- Tag (sub-category) management ----------------------------------
 
-  /** Adds a new custom tag. Ids are slugified from the label to stay readable in storage. */
+  /** Adds a new custom tag. Ids are slugified from the label to stay readable in storage.
+   * @returns {boolean} false if there is one like it already */
   const addCustomTag = useCallback((label) => {
     const trimmed = label.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
     const id = trimmed
       .toLowerCase()
       .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-") // any script, e.g. Bengali
       .replace(/^-+|-+$/g, "");
-    setTags((prev) => {
-      if (!id || prev.some((t) => t.id === id)) return prev; // no duplicates
-      return [...prev, { id, label: trimmed, builtIn: false }];
-    });
-  }, []);
+    const isTaken = tags.some((t) => t.id === id || t.label.toLowerCase() === trimmed.toLowerCase());
+    if (!id || isTaken) return false;
+    setTags((prev) => [...prev, { id, label: trimmed, builtIn: false }]);
+    return true;
+  }, [tags]);
 
   /** Renames an existing tag (built-in or custom) — the tag id stays stable so existing card tags still match. */
   const renameTag = useCallback((tagId, newLabel) => {
@@ -365,6 +372,11 @@ export function useFlashcards() {
           : c
       )
     );
+  }, []);
+
+  /** Puts a deleted tag back on the list (Undo). The cards are restored by updateCards. */
+  const insertTag = useCallback((tag, index) => {
+    setTags((prev) => (prev.some((t) => t.id === tag.id) ? prev : [...prev.slice(0, index), tag, ...prev.slice(index)]));
   }, []);
 
   // ---- Format profile management ---------------------------------------
@@ -401,6 +413,7 @@ export function useFlashcards() {
     addCustomTag,
     renameTag,
     deleteCustomTag,
+    insertTag,
     saveFormatProfile,
     deleteFormatProfile,
     recordView,

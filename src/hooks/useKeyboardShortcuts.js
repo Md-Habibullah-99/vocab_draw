@@ -7,7 +7,8 @@
  *   ArrowRight      -> next card
  *   ArrowLeft       -> previous card
  *   1 – 9           -> toggle the Nth tag on the current card
- *   G / L           -> mark as Done / Difficult and go to the next card
+ *   G / L           -> mark as Done / Difficult and go to the next card,
+ *                      or take that mark off
  *   P               -> pronounce the current word (when audio is on)
  *
  * Guards against firing while the user is typing in any text input,

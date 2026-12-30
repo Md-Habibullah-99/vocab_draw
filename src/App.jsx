@@ -107,6 +107,7 @@ export default function App() {
     addCustomTag,
     renameTag,
     deleteCustomTag,
+    insertTag,
     saveFormatProfile,
     deleteFormatProfile,
     recordView,
@@ -159,6 +160,15 @@ export default function App() {
     [cards, activeCategory, activeTag],
   );
 
+  // The deck on screen may stop existing: its category was emptied, or its
+  // tag deleted, here or on another device.
+  const hasCategory = categories.includes(activeCategory);
+  const hasTag = ["all", UNREAD_TAG_ID].includes(activeTag) || tags.some((t) => t.id === activeTag);
+  useEffect(() => {
+    if (!hasCategory) setActiveCategory(ALL_WORDS_CATEGORY);
+    if (!hasTag) setActiveTag("all");
+  }, [hasCategory, hasTag]);
+
   const deckKey = `${activeCategory}::${activeTag}`;
 
   const {
@@ -196,7 +206,13 @@ export default function App() {
   };
 
   const handleToggleTag = (tagId) => {
-    if (currentCard) toggleTag(currentCard.id, tagId);
+    if (!currentCard) return;
+    toggleTag(currentCard.id, tagId);
+    // Taking off the tag this deck is filtered by makes the card disappear.
+    if (tagId === activeTag) {
+      const label = tags.find((t) => t.id === tagId)?.label;
+      toast({ message: `“${currentCard.word}” is no longer ${label}`, action: undoTags(currentCard) });
+    }
   };
 
   // The view as of the latest render, for Undo handlers that run later.
@@ -206,35 +222,41 @@ export default function App() {
   /**
    * Marks the card "done" or "difficult" and moves on, flipped or not. The
    * two replace each other, so the deck list's filters double as review
-   * piles. Marking it the same again keeps the mark: "still difficult".
+   * piles. On a card that already has the mark, it takes it off and stays.
    */
   const handleMark = (tagId) => {
     if (!currentCard) return;
     const card = currentCard;
     const previous = card.statuses || [];
+    const isRemoving = previous.includes(tagId);
     const replaced = ["done", "difficult", ...getExclusiveTagsFor(tagId)];
-    const statuses = [...previous.filter((id) => !replaced.includes(id)), tagId];
+    const statuses = isRemoving
+      ? previous.filter((id) => id !== tagId)
+      : [...previous.filter((id) => !replaced.includes(id)), tagId];
 
     hapticTap();
     updateCard(card.id, { statuses });
     // If the new tags drop the card from this view (Done while studying
     // Unread), the next card takes its place without navigating.
     const staysInView = filterByTag([{ ...card, statuses }], activeTag).length > 0;
-    if (staysInView) goNext();
+    if (staysInView && !isRemoving) goNext();
 
     const tagName = tags.find((t) => t.id === tagId)?.label;
     toast({
-      message: `“${card.word}” marked ${tagName}`,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          updateCard(card.id, { statuses: previous });
-          const { category, tag } = viewRef.current;
-          if (getActiveDeck([{ ...card, statuses: previous }], category, tag).length > 0) goToCard(card.id);
-        },
-      },
+      message: isRemoving ? `“${card.word}” is no longer ${tagName}` : `“${card.word}” marked ${tagName}`,
+      action: undoTags(card),
     });
   };
+
+  /** Puts a card's tags back, and the card itself if it's in the deck on screen. */
+  const undoTags = (card) => ({
+    label: "Undo",
+    onClick: () => {
+      updateCard(card.id, { statuses: card.statuses || [] });
+      const { category, tag } = viewRef.current;
+      if (getActiveDeck([card], category, tag).length > 0) goToCard(card.id);
+    },
+  });
 
   const openEditor = (next) => setEditor({ ...next, key: Date.now() });
   const openAddWord = (category) => openEditor({ mode: "add", initial: { category } });
@@ -285,6 +307,7 @@ export default function App() {
     const ids = cards.filter((c) => c.category === from).map((c) => c.id);
     const isMerge = categories.includes(to);
     mergeCategory(from, to);
+    if (activeCategory === from) setActiveCategory(to);
     toast({
       message: isMerge ? `Moved ${plural(ids.length)}` : "Category renamed",
       detail: `to ${to}`,
@@ -292,13 +315,42 @@ export default function App() {
     });
   };
 
+  const handleAddTag = (label) => {
+    if (!addCustomTag(label)) toast({ message: `You already have a tag like “${label}”` });
+  };
+
+  const handleDeleteTag = (tagId) => {
+    const index = tags.findIndex((t) => t.id === tagId);
+    const tag = tags[index];
+    const ids = cards.filter((c) => c.statuses?.includes(tagId)).map((c) => c.id);
+    const undoCards = undoField("statuses", ids);
+    deleteCustomTag(tagId);
+    toast({
+      message: `Deleted the tag “${tag.label}”`,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          insertTag(tag, index);
+          undoCards.onClick();
+        },
+      },
+    });
+  };
+
   const handleSaveWord = (fields) => {
     if (editor.mode === "edit") {
+      const { word, meaning, example, exampleMeaning, category } = editor.card;
       updateCard(editor.card.id, { ...fields, category: fields.category || "General" });
-      toast({ message: "Changes saved" });
+      toast({
+        message: "Changes saved",
+        action: {
+          label: "Undo",
+          onClick: () => updateCard(editor.card.id, { word, meaning, example, exampleMeaning, category }),
+        },
+      });
     } else {
-      addCard(fields);
-      toast({ message: `Added “${fields.word}”` });
+      const id = addCard(fields);
+      toast({ message: `Added “${fields.word}”`, action: { label: "Undo", onClick: () => deleteCards([id]) } });
     }
   };
 
@@ -355,18 +407,17 @@ export default function App() {
 
   /** Actually writes a batch of cards to state, via the right path for the mode, then returns the learner to their flashcards. */
   const commitCards = (cardsToCommit, mode) => {
-    if (mode === "restore") {
-      restoreCards(cardsToCommit);
-    } else if (hasExistingCards) {
-      addCards(cardsToCommit);
-    } else {
-      importCards(cardsToCommit);
-    }
+    const commit = mode === "restore" ? restoreCards : hasExistingCards ? addCards : importCards;
+    const ids = commit(cardsToCommit);
     setActiveCategory(ALL_WORDS_CATEGORY);
     setActiveTag("all");
     navigate("/");
     const count = cardsToCommit.length;
-    toast({ message: `Added ${count} word${count === 1 ? "" : "s"}` });
+    toast({
+      message: `Added ${count} word${count === 1 ? "" : "s"}`,
+      duration: 8000,
+      action: count > 0 ? { label: "Undo", onClick: () => deleteCards(ids) } : undefined,
+    });
   };
 
   /** After going back to an earlier copy. */
@@ -513,9 +564,9 @@ export default function App() {
                   getCounts={getCounts}
                   tags={tags}
                   onMergeCategory={handleMergeCategory}
-                  onAddTag={addCustomTag}
+                  onAddTag={handleAddTag}
                   onRenameTag={renameTag}
-                  onDeleteTag={deleteCustomTag}
+                  onDeleteTag={handleDeleteTag}
                   currentCard={currentCard}
                   isRevealed={isRevealed}
                   onToggleReveal={toggleReveal}

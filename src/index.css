@@ -71,6 +71,11 @@ body {
    flipping element, and the flipping element needs preserve-3d plus
    backface-hidden faces. Tailwind has no utility for `perspective`,
    so it's defined here once and reused via the .flip-* classes. */
+/* The flashcard is lifted well clear of everything around it. */
+.card-lift {
+  box-shadow: 0 2px 4px rgb(var(--c-shadow) / 0.06), 0 28px 56px -20px rgb(var(--c-shadow) / 0.38);
+}
+
 .flip-perspective {
   perspective: 1600px;
 }

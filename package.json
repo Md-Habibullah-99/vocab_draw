@@ -2,7 +2,7 @@
   "name": "vocabulary-drawer",
   "homepage": "https://md-habibullah-99.github.io/vocab_draw/",
   "private": true,
-  "version": "2.4.0",
+  "version": "2.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

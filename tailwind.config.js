@@ -42,8 +42,6 @@ export default {
       },
       boxShadow: {
         card: "0 1px 2px rgb(var(--c-shadow) / 0.08), 0 14px 32px -16px rgb(var(--c-shadow) / 0.32)",
-        // The flashcard: lifted well clear of everything around it.
-        study: "0 2px 4px rgb(var(--c-shadow) / 0.06), 0 28px 56px -20px rgb(var(--c-shadow) / 0.38)",
         pop: "0 4px 12px rgb(var(--c-shadow) / 0.12), 0 24px 48px -16px rgb(var(--c-shadow) / 0.4)",
       },
     },
