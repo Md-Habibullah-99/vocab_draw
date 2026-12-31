@@ -31,6 +31,7 @@ export default function SignInForm({ cloud, mode, onModeChange, onDone }) {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const [isDeleted, setIsDeleted] = useState(false); // signing up with a deleted account
   const [result, setResult] = useState(null); // { recoveryCode }
   const isBusy = cloud.busy === "account";
   const { submit, passwordLabel } = MODES[mode];
@@ -40,13 +41,11 @@ export default function SignInForm({ cloud, mode, onModeChange, onDone }) {
     setError("");
   };
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
+  const send = async (request) => {
     if (isBusy) return;
     setError("");
     try {
-      const next =
-        mode === "reset" ? await cloud.resetPassword(email, code, password) : await cloud[mode](email, password);
+      const next = await request();
       if (mode === "reset") {
         setResult(next);
         return;
@@ -54,11 +53,50 @@ export default function SignInForm({ cloud, mode, onModeChange, onDone }) {
       onDone();
       if (next.restored) toast({ message: "Welcome back. Your account is restored." });
     } catch (err) {
-      setError(err.message);
+      if (err.code === "deleted_account") setIsDeleted(true);
+      else setError(err.message);
     }
   };
 
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    send(() => (mode === "reset" ? cloud.resetPassword(email, code, password) : cloud[mode](email, password)));
+  };
+
   if (result) return <RecoveryCodeSheet code={result.recoveryCode} onClose={onDone} />;
+
+  if (isDeleted) {
+    return (
+      <div className="flex flex-col gap-3 pb-3" role="alert">
+        <p className="text-sm text-ink">
+          You deleted the account <span className="font-medium break-words">{email}</span>, but its words can still be
+          brought back.
+        </p>
+        {error && <p className="text-sm text-accent">{error}</p>}
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => send(() => cloud.signIn(email, password))}
+          className="btn btn-primary w-full"
+        >
+          {isBusy ? "Please wait…" : "Bring back my words"}
+        </button>
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => send(() => cloud.signUp(email, password, true))}
+          className="btn btn-outline w-full"
+        >
+          Start with an empty account
+        </button>
+        <p className="text-xs text-ink/65">
+          If you start empty, you can still get the old words back for 30 days after you deleted the account: Settings →
+          Account → Earlier copies.
+        </p>
+        <TextButton onClick={() => setIsDeleted(false)}>Use another email</TextButton>
+      </div>
+    );
+  }
 
   return (
     <>

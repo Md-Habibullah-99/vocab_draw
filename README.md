@@ -61,7 +61,8 @@ in GitHub: anyone can unpack an APK. The server sends no emails, so
 a forgotten password can only be reset with a recovery code. That's optional:
 learners get one in Settings → Account → Manage account, which also changes
 the password, name and email, lists the signed-in devices, and deletes the
-account (signing in within 30 days brings it back).
+account (signing in within 30 days brings it back; signing up again with the
+same email and password offers that, or an empty account).
 
 How sync works (`src/hooks/useCloudSync.js`, `shared/syncMerge.js`): a
 change is sent within two seconds, and only the changed fields, so edits

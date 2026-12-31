@@ -20,6 +20,7 @@ const MESSAGES = {
   bad_email: "That doesn't look like an email address.",
   weak_password: "Use a password of at least 8 characters.",
   email_taken: "There's already an account with this email. Sign in instead.",
+  deleted_account: "You deleted this account, but it can still be brought back.",
   wrong_password: "The email or password isn't right.",
   wrong_code: "The email or recovery code isn't right.",
   too_many_attempts: "Too many attempts. Please wait 15 minutes and try again.",
@@ -57,8 +58,11 @@ async function call(action, body = {}, token = "") {
   return result;
 }
 
-/** Both resolve to { email, token, recoveryCode }. */
-export const signUp = (email, password) => call("signUp", { email, password });
+/**
+ * Both resolve to { email, token, recoveryCode }. `fresh`: the account was
+ * deleted (code "deleted_account"), and should start again without its words.
+ */
+export const signUp = (email, password, fresh = false) => call("signUp", { email, password, fresh });
 export const resetPassword = (email, recoveryCode, password) =>
   call("resetPassword", { email, recoveryCode, password });
 

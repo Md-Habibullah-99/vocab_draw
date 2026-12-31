@@ -268,7 +268,10 @@ export function useCloudSync(data, replaceDeck) {
     [enqueue, setSynced, updateAccount],
   );
   const signIn = useCallback((email, password) => connect(() => api.signIn(email, password)), [connect]);
-  const signUp = useCallback((email, password) => connect(() => api.signUp(email, password)), [connect]);
+  const signUp = useCallback(
+    (email, password, fresh) => connect(() => api.signUp(email, password, fresh)),
+    [connect],
+  );
   const resetPassword = useCallback(
     (email, code, password) => connect(() => api.resetPassword(email, code, password)),
     [connect],

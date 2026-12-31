@@ -172,6 +172,30 @@ async function keepAccount(db, user) {
   await db.collection("users").updateOne({ _id: user._id }, keep);
 }
 
+/**
+ * Signing up again after deleting the account, without its words. Until the
+ * day they would have been removed anyway, they stay among the earlier copies.
+ */
+async function startFresh(db, { _id: userId, purgeAt }, changes) {
+  const decks = db.collection("decks");
+  const saved = await decks.findOne({ _id: userId });
+  const words = saved ? (await unpack(saved.data)).cards.length : 0;
+  if (words > 0) {
+    await addCopy(db, userId, {
+      savedAt: saved.updatedAt,
+      words,
+      device: "Deleted account",
+      deviceId: "deleted",
+      data: saved.data.buffer,
+      purgeAt,
+    });
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const empty = { rev: (saved?.rev || 0) + 1, data: await pack(EMPTY_DECK), copiedOn: today, updatedAt: new Date() };
+  await decks.updateOne({ _id: userId }, { $set: empty, $unset: { purgeAt: "" } }, { upsert: true });
+  await db.collection("users").updateOne({ _id: userId }, { $set: changes, $unset: { purgeAt: "", name: "" } });
+}
+
 async function requireUser(db, req) {
   const token = /^Bearer (.+)$/.exec(req.headers.authorization || "")?.[1];
   const session = token && (await db.collection("sessions").findOne({ _id: sha256(token), expiresAt: { $gt: new Date() } }));
@@ -245,6 +269,11 @@ function isValidChanges(changes) {
 // ---- Actions ------------------------------------------------------------
 
 const ACTIONS = {
+  /**
+   * The email of a deleted account is kept until it's removed for good. Its
+   * owner is asked what to do (deleted_account): sign in to bring it back, or
+   * sign up again with `fresh`. App 2.7 doesn't send `fresh`.
+   */
   async signUp({ db, body, ip }) {
     const email = readEmail(body);
     const password = readNewPassword(body);
@@ -256,11 +285,20 @@ const ACTIONS = {
       recovery: await hashSecret(plainCode(recoveryCode)),
       createdAt: new Date(),
     };
+    // Past its date, but MongoDB hasn't come round to removing it yet.
+    await db.collection("users").deleteOne({ email, purgeAt: { $lte: new Date() } });
     try {
       await db.collection("users").insertOne(user);
     } catch (err) {
-      if (err.code === 11000) throw new ApiError("email_taken", 409);
-      throw err;
+      if (err.code !== 11000) throw err;
+      const deleted = await db.collection("users").findOne({ email, purgeAt: { $exists: true } });
+      if (!deleted || typeof body.fresh !== "boolean") throw new ApiError("email_taken", 409);
+      await limit(db, `signin:${email}`, 10);
+      if (!(await secretMatches(password, deleted.password))) throw new ApiError("email_taken", 409);
+      if (!body.fresh) throw new ApiError("deleted_account", 409);
+      const { recovery, createdAt } = user;
+      await startFresh(db, deleted, { recovery, createdAt });
+      user._id = deleted._id;
     }
     return { email, token: await startSession(db, user._id, body), recoveryCode };
   },
