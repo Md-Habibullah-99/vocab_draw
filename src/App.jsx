@@ -17,8 +17,13 @@
  *                  "/vocab_draw" (see main.jsx), this resolves to the
  *                  "/vocab_draw" URL.
  *  "add-words"   — ImportPanel: paste or load a word list.
+ *  "add-words/ready" — ReadyWordsPage: pick from the ready-made words.
  *  "manage"      — ManagePage: search, edit and reorganize words.
  *                  Available even with zero cards, unlike "/".
+ *
+ * Two pages have no navigation around them, because they come first on a new
+ * device: "welcome" (create an account, sign in, or neither) and "language"
+ * (what to learn).
  *
  * WordEditorSheet (add/edit one word) is opened from all three pages,
  * so it's rendered here, next to the routes.
@@ -36,6 +41,9 @@ import { Routes, Route, Navigate, useNavigate, useLocation } from "react-router-
 import Layout from "./components/Layout/Layout";
 import HomeView from "./components/HomeView";
 import ImportPanel from "./components/ImportPanel";
+import LanguagePage from "./components/LanguagePage";
+import ReadyWordsPage from "./components/ReadyWordsPage";
+import WelcomePage from "./components/WelcomePage";
 import ManagePage from "./components/ManagePage";
 import WordEditorSheet from "./components/WordEditorSheet";
 import ChooseWordsSheet from "./components/ChooseWordsSheet";
@@ -57,7 +65,8 @@ import {
   UNREAD_TAG_ID,
 } from "./utils/categoryTree";
 import { isSpeechSupported, speak } from "./utils/speech";
-import { loadPosition, savePosition } from "./utils/storage";
+import { findLanguage, readReadyId } from "../shared/readyWords";
+import { loadCards, loadPosition, savePosition } from "./utils/storage";
 import { applyTheme } from "./utils/theme";
 import { hapticTap, onBackButton } from "./utils/native";
 
@@ -92,6 +101,7 @@ export default function App() {
     history,
     importCards,
     addCards,
+    addReadyCards,
     restoreCards,
     checkForDuplicates,
     toggleTag,
@@ -379,7 +389,9 @@ export default function App() {
     if (!currentCard) return;
     // In reverse mode the word is the answer — don't read it out early.
     if (settings.reverseFlashcardMode && !isRevealed) return;
-    speak(currentCard.word, settings.speechLang);
+    const ready = readReadyId(currentCard.id);
+    if (ready) speak(currentCard.word.replace(/\(.*?\)/g, "").trim(), findLanguage(ready.learn).speech);
+    else speak(currentCard.word, settings.speechLang);
   }, [currentCard, settings.reverseFlashcardMode, settings.speechLang, isRevealed]);
 
   const getCounts = (category) => getTagCounts(cards, category, tags);
@@ -418,6 +430,43 @@ export default function App() {
       duration: 8000,
       action: count > 0 ? { label: "Undo", onClick: () => deleteCards(ids) } : undefined,
     });
+  };
+
+  const handleAddReadyCards = (newCards) => {
+    const ids = addReadyCards(newCards);
+    const isOneTopic = newCards.every((c) => c.category === newCards[0].category);
+    setActiveCategory(isOneTopic ? newCards[0].category : ALL_WORDS_CATEGORY);
+    setActiveTag("all");
+    navigate("/");
+    toast({
+      message: `Added ${plural(ids.length)}`,
+      duration: 8000,
+      action: { label: "Undo", onClick: () => deleteCards(ids) },
+    });
+  };
+
+  // ---- The first pages on a new device ----------------------------------
+
+  const learnLanguage = findLanguage(settings.learnLang);
+  const isFirstVisit = !settings.welcomed && !hasExistingCards && !cloud.email;
+  const emptyPage = learnLanguage ? "/add-words/ready" : "/add-words";
+
+  // Whoever already has words or an account never needs the first page.
+  useEffect(() => {
+    if (!settings.welcomed && (hasExistingCards || cloud.email)) updateSetting("welcomed", true);
+  }, [settings.welcomed, hasExistingCards, cloud.email, updateSetting]);
+
+  /** Signed in on the first page: get the account's words before going on. */
+  const handleWelcomeSignedIn = async () => {
+    await cloud.syncNow().catch(() => {}); // tried again later by itself
+    navigate(loadCards().length > 0 ? "/" : "/language", { replace: true });
+  };
+
+  const handleChooseLanguages = ({ speakLang, learnLang }) => {
+    updateSetting("speakLang", speakLang);
+    updateSetting("learnLang", learnLang);
+    if (location.state?.isChange) navigate(-1);
+    else navigate("/add-words/ready", { replace: true });
   };
 
   /** After going back to an earlier copy. */
@@ -486,13 +535,17 @@ export default function App() {
           setPendingImport(null);
           return true;
         }
+        if (["/language", "/add-words/ready"].includes(location.pathname) && window.history.state?.idx > 0) {
+          navigate(-1);
+          return true;
+        }
         if (!isHomeRoute && hasExistingCards) {
           navigate("/");
           return true;
         }
         return false;
       }),
-    [showDuplicateReview, isHomeRoute, hasExistingCards, navigate],
+    [showDuplicateReview, isHomeRoute, hasExistingCards, location.pathname, navigate],
   );
 
   // Each page shows its tour once, when nothing else is on top of it.
@@ -505,9 +558,49 @@ export default function App() {
 
   const realCategories = categories.filter((c) => c !== ALL_WORDS_CATEGORY);
 
+  const firstPages = ["/welcome", "/language"];
+  if (isFirstVisit && !firstPages.includes(location.pathname)) {
+    return <Navigate to={cloud.available ? "/welcome" : "/language"} replace />;
+  }
+
   return (
     <>
       <Routes>
+        <Route
+          path="/welcome"
+          element={
+            <WelcomePage
+              cloud={cloud}
+              onSignedIn={handleWelcomeSignedIn}
+              onContinue={() => {
+                updateSetting("welcomed", true);
+                navigate("/language");
+              }}
+            />
+          }
+        />
+        <Route
+          path="/language"
+          element={
+            <LanguagePage
+              speakLang={settings.speakLang}
+              learnLang={settings.learnLang}
+              onBack={window.history.state?.idx > 0 ? () => navigate(-1) : undefined}
+              onSkip={
+                hasExistingCards
+                  ? undefined
+                  : () => {
+                      updateSetting("welcomed", true);
+                      navigate("/add-words", { replace: true });
+                    }
+              }
+              onChoose={(languages) => {
+                updateSetting("welcomed", true);
+                handleChooseLanguages(languages);
+              }}
+            />
+          }
+        />
         <Route
           path="/"
           element={
@@ -523,7 +616,7 @@ export default function App() {
                 if (cloud.email) await cloud.signOut();
                 resetAll();
                 setIsSettingsOpen(false);
-                navigate("/add-words");
+                navigate("/welcome");
               }}
               cards={cards}
               categories={categories}
@@ -586,7 +679,7 @@ export default function App() {
                   onSpeak={handleSpeak}
                 />
               ) : (
-                <Navigate to="/add-words" replace />
+                <Navigate to={emptyPage} replace />
               )
             }
           />
@@ -600,10 +693,29 @@ export default function App() {
                 onDeleteFormatProfile={deleteFormatProfile}
                 onImport={(newCards) => handleIncomingCards(newCards, "import")}
                 onAddSingleWord={() => openAddWord("")}
+                onOpenReadyWords={() => navigate("/add-words/ready")}
                 onRestoreFromCloud={
                   cloud.available && !hasExistingCards ? () => setIsSettingsOpen(true) : undefined
                 }
               />
+            }
+          />
+          <Route
+            path="add-words/ready"
+            element={
+              learnLanguage ? (
+                <ReadyWordsPage
+                  key={`${settings.learnLang}-${settings.speakLang}`}
+                  learnLang={settings.learnLang}
+                  speakLang={settings.speakLang}
+                  cards={cards}
+                  onChangeLanguage={() => navigate("/language", { state: { isChange: true } })}
+                  onBack={() => navigate("/add-words")}
+                  onAdd={handleAddReadyCards}
+                />
+              ) : (
+                <Navigate to="/language" replace />
+              )
             }
           />
           <Route

@@ -10,6 +10,8 @@
  * correcting its meaning on the website at the same moment keeps both.
  */
 
+import { readReadyId } from "./readyWords.js";
+
 export const LISTS = ["cards", "tags", "formatProfiles"];
 export const EMPTY_DECK = { cards: [], tags: [], formatProfiles: [] };
 
@@ -53,8 +55,10 @@ function applyList(items, { add = [], edit = [], remove = [] }) {
   // New items go after the one they followed on the device they came from.
   const followers = new Map();
   for (const [item, afterId] of add) {
-    if (existing.has(item.id)) edits.set(item.id, { ...edits.get(item.id), ...item });
-    else followers.set(afterId, [...(followers.get(afterId) || []), item]);
+    if (existing.has(item.id)) {
+      // Two devices added the same ready-made word: keep the marks it has.
+      if (!readReadyId(item.id) || item.statuses?.length > 0) edits.set(item.id, { ...edits.get(item.id), ...item });
+    } else followers.set(afterId, [...(followers.get(afterId) || []), item]);
   }
   const result = [];
   const place = (first) => {
@@ -97,16 +101,19 @@ const wordKey = (card) => `${(card.word || "").trim().toLowerCase()}::${(card.me
  * Combines a device's own words with an account's, the first time they
  * meet. The same word and meaning becomes one card with the tags of both;
  * the rest of the device's words are added under new ids, because ids made
- * before accounts existed ("card-0001") can mean different words.
+ * before accounts existed ("card-0001") can mean different words. The ids of
+ * ready-made words always mean the same word, so those stay.
  * @returns {{deck, addedCount: number}}
  */
 export function joinDecks(account, device, newId) {
   const byWord = new Map(account.cards.map((card) => [wordKey(card), card]));
+  const accountIds = new Set(account.cards.map((card) => card.id));
   const extraTags = new Map();
   const added = [];
   for (const card of device.cards) {
     const match = byWord.get(wordKey(card));
     if (match) extraTags.set(match.id, [...(extraTags.get(match.id) || []), ...(card.statuses || [])]);
+    else if (readReadyId(card.id) && !accountIds.has(card.id)) added.push(card);
     else added.push({ ...card, id: newId() });
   }
   const cards = account.cards.map((card) => {

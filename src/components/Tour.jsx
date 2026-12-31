@@ -53,10 +53,11 @@ export const TOURS = {
       title: "Let's add some words",
       text: "Bring your own list, and the app turns it into flashcards. Here's how.",
     },
+    { target: "ready", title: "No list yet?", text: "Pick from 1,000 ready-made words. Each has an example." },
     {
       target: "paste",
       title: "Paste your list here",
-      text: "Or load a .txt, .pdf or .json file. No list yet? Tap “Try a sample”.",
+      text: "Or load a .txt, .pdf or .json file.",
     },
     {
       target: "format",

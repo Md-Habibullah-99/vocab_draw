@@ -30,11 +30,12 @@
  *  - onSaveFormatProfile: (profile) => void
  *  - onDeleteFormatProfile: (profileId) => void
  *  - onAddSingleWord: () => void — opens the one-word editor
+ *  - onOpenReadyWords: () => void — the ready-made words (ReadyWordsPage.jsx)
  *  - onRestoreFromCloud: () => void — set only while there are no words yet
  */
 
 import React, { useState, useRef, useMemo, useEffect, useDeferredValue } from "react";
-import { ArrowLeftRight, Upload, ChevronDown, Cloud, Save, Trash2, AlertCircle, Plus, Sparkles, X } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Upload, ChevronDown, ChevronRight, Cloud, Save, Trash2, AlertCircle, Plus, Sparkles, X } from "lucide-react";
 import { parseWithProfile, PRESETS } from "../utils/formatProfiles";
 import { readTextFile, extractPdfText, readJsonFile, getFileExtension } from "../utils/fileImport";
 import { SEPARATOR_OPTIONS, buildEasyProfile, describeEasyProfile } from "../utils/easyFormatBuilder";
@@ -122,6 +123,7 @@ export default function ImportPanel({
   onSaveFormatProfile,
   onDeleteFormatProfile,
   onAddSingleWord,
+  onOpenReadyWords,
   onRestoreFromCloud,
 }) {
   const [text, setText] = useState("");
@@ -378,6 +380,20 @@ export default function ImportPanel({
               Sign in to get your words
             </button>
           )}
+
+          <button
+            type="button"
+            data-tour="ready"
+            onClick={onOpenReadyWords}
+            className="panel w-full flex items-center gap-3 mb-4 px-4 py-3 text-left hover:border-ink/40 transition-colors"
+          >
+            <BookOpen size={18} className="flex-shrink-0 text-ink/65" />
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-medium text-ink">Ready-made words</span>
+              <span className="block text-xs text-ink/65">1,000 common words in 7 languages, with examples</span>
+            </span>
+            <ChevronRight size={16} className="flex-shrink-0 text-ink/65" />
+          </button>
 
           <div data-tour="paste" className="panel overflow-hidden focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
             <textarea

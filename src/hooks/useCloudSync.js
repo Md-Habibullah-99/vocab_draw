@@ -12,8 +12,8 @@
  * Why it asks every few seconds instead of keeping a connection open: the
  * backend runs on Vercel's free plan, where open connections use up the
  * monthly allowance and a request that finds nothing new costs almost
- * nothing. It slows down when nobody is using the app and stops when it's
- * not on screen.
+ * nothing. It asks most often while another device is in use too, slows down
+ * when nobody is using the app and stops when it's not on screen.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../utils/cloudApi";
@@ -31,7 +31,8 @@ import {
 import { applyChanges, diffDecks, joinDecks } from "../../shared/syncMerge";
 
 const SEND_DELAY_MS = 1500;
-const CHECK_MS = 10 * 1000; // in use
+const CHECK_MS = 30 * 1000; // in use
+const TOGETHER_CHECK_MS = 10 * 1000; // another device sent something in the last ACTIVE_FOR_MS
 const IDLE_CHECK_MS = 60 * 1000; // on screen, but untouched for ACTIVE_FOR_MS
 const ACTIVE_FOR_MS = 5 * 60 * 1000;
 const STOP_AFTER_MS = 60 * 60 * 1000;
@@ -56,6 +57,7 @@ export function useCloudSync(data, replaceDeck) {
   const choiceRef = useRef(null);
   const errorRef = useRef(null);
   const activeAt = useRef(Date.now());
+  const othersAt = useRef(0); // when another device last sent something
   const queueRef = useRef(Promise.resolve());
 
   const syncedRef = useRef(undefined); // { rev, deck } | null
@@ -168,6 +170,7 @@ export function useCloudSync(data, replaceDeck) {
     if (email !== accountRef.current.email || name !== accountRef.current.name) updateAccount({ email, name });
     if (result.deck) {
       activeAt.current = Date.now(); // another device is in use: keep up with it
+      othersAt.current = Date.now();
       adopt(result.deck, result.rev, sent);
     } else if (changes) {
       setSynced({ rev: result.rev, deck: applyChanges(deck, changes) });
@@ -202,7 +205,8 @@ export function useCloudSync(data, replaceDeck) {
     };
     const tick = () => {
       const idleFor = Date.now() - activeAt.current;
-      const wait = idleFor < ACTIVE_FOR_MS && !errorRef.current ? CHECK_MS : IDLE_CHECK_MS;
+      const checkEvery = Date.now() - othersAt.current < ACTIVE_FOR_MS ? TOGETHER_CHECK_MS : CHECK_MS;
+      const wait = idleFor < ACTIVE_FOR_MS && !errorRef.current ? checkEvery : IDLE_CHECK_MS;
       if (document.visibilityState === "visible" && idleFor < STOP_AFTER_MS && Date.now() - checkedAt >= wait) check();
     };
     const onActivity = () => {

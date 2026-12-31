@@ -26,6 +26,9 @@ const KEYS = {
 
 /** Default settings used the very first time the app loads. */
 export const DEFAULT_SETTINGS = {
+  welcomed: false, // past the first page (components/WelcomePage.jsx)
+  speakLang: "", // the learner's own language, see shared/readyWords.js; "" = not chosen yet
+  learnLang: "", // the language they last chose to learn
   toursSeen: [], // pages whose tour was shown (see components/Tour.jsx)
   theme: "system", // "system" | "light" | "dark" (see utils/theme.js)
   resetMeaningOnNavigation: true,

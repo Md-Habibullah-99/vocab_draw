@@ -119,6 +119,21 @@ export function useFlashcards() {
   }, []);
 
   /**
+   * Adds ready-made words (shared/readyWords.js). They keep their ids: the
+   * same word added on two devices is then one card.
+   * @returns {string[]} the added cards' ids, for Undo
+   */
+  const addReadyCards = useCallback(
+    (newCards) => {
+      const existing = new Set(cards.map((c) => c.id));
+      const added = newCards.filter((c) => !existing.has(c.id));
+      setCards((prev) => [...prev, ...added]);
+      return added.map((c) => c.id);
+    },
+    [cards],
+  );
+
+  /**
    * Restores cards from a backup file (see utils/backupImport.js).
    * Unlike addCards, this also re-creates any CUSTOM tags referenced in
    * the restored cards' `statuses` that no longer exist in the current
@@ -235,6 +250,7 @@ export function useFlashcards() {
   /** Wipes all cards, tags, format profiles, and history, and resets settings — used by the Reset Data control. */
   const resetAll = useCallback(() => {
     clearAllData();
+    setSettings(loadSettings());
     setCards([]);
     setTags(loadTags()); // re-seed with built-ins
     setFormatProfiles([]);
@@ -398,6 +414,7 @@ export function useFlashcards() {
     history,
     importCards,
     addCards,
+    addReadyCards,
     restoreCards,
     checkForDuplicates,
     toggleTag,

@@ -66,11 +66,16 @@ account (signing in within 30 days brings it back).
 How sync works (`src/hooks/useCloudSync.js`, `shared/syncMerge.js`): a
 change is sent within two seconds, and only the changed fields, so edits
 made on two devices are merged. A device on screen asks "anything new since
-version N?" every 10 seconds while it's in use, every minute after 5 idle
-minutes, and stops after an hour or when it's not on screen. An always-open
+version N?" every 30 seconds while it's in use, every 10 seconds while another
+device is in use too, every minute after 5 idle minutes, and stops after an hour or when it's not on screen. An always-open
 connection would be a little faster, but would use up Vercel's free
 allowance. Offline changes are sent later. The server keeps a copy from
 each of the last 7 days with changes (Settings → Account → Earlier copies).
+
+Ready-made words are stored as just their number plus what the learner
+changed or marked (`packCard` in `shared/readyWords.js`), so 1,000 of them take
+about 3 KB. The API still sends and receives complete words. Don't put a
+version from before 3.0 back online: it can't fill in the missing texts.
 
 ### Putting the server online (once)
 
@@ -93,6 +98,13 @@ To run it all locally: `MONGODB_URI=… npm run api` in one terminal and
 
 ## Features
 
+- **First page** — a new device starts with creating an account, signing in,
+  or going on without one (`components/WelcomePage.jsx`), then asks which
+  language to learn (`components/LanguagePage.jsx`).
+- **1,000 ready-made words** — in English, German, French, Turkish, Russian,
+  Bangla and Italian, each from any of the others, by topic and with an
+  example (`components/ReadyWordsPage.jsx`). Corrections go in
+  `shared/wordList.js`; never remove or reorder its words.
 - **Study by marking** — tap the card to flip it, then **Done** or
   **Difficult** to tag it and move on, with Undo. Pressing
   the same one again on a marked card takes the mark off. Previous, Next and
@@ -185,6 +197,7 @@ To run it all locally: `MONGODB_URI=… npm run api` in one terminal and
   opens that exact card, like a YouTube `&t=55s` link.
 - **Audio pronunciation** — turn it on in Settings and pick a voice
   language; each card gets a Listen button (Web Speech API, no network).
+  Ready-made words always use the voice of their own language.
 - **Mobile navigation** — Study / Add words / Manage live in a bottom
   tab bar on phones and in the top bar on desktop, always in the same place.
 
@@ -192,6 +205,8 @@ To run it all locally: `MONGODB_URI=… npm run api` in one terminal and
 
 ```
 api/index.js                   Backend: accounts and words in MongoDB
+shared/wordList.js             The 1,000 ready-made words in 7 languages
+shared/readyWords.js           Turns that list into cards, and shortens them for the database
 shared/syncMerge.js            Combines changes from several devices (used by app and backend)
 parser.py                      Standalone Python parser (numbered text -> JSON)
 src/
@@ -225,7 +240,11 @@ src/
     SettingsPanel.jsx            Slide-in settings drawer: preferences, export, restore, history, reset
     AccountPanel.jsx             Settings → Account
     ManageAccountSheet.jsx       Password, name, email, devices, recovery code, delete
-    SignInSheet.jsx              Sign in, create account, forgotten password
+    WelcomePage.jsx              First page: account, or go on without
+    LanguagePage.jsx             Which language to learn, and from which
+    ReadyWordsPage.jsx           Pick from the ready-made words
+    SignInForm.jsx               Sign in, create account, forgotten password
+    SignInSheet.jsx              The same in a dialog, for Settings
     RecoveryCodeSheet.jsx        Shows a new recovery code once
     ChooseWordsSheet.jsx         First sign-in on a device that already has words
     Tour.jsx                     Guided tour, one per page

@@ -19,7 +19,9 @@ import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from "nod
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { MongoClient, ObjectId } from "mongodb";
+import { packCard, parseWordList, unpackCard } from "../shared/readyWords.js";
 import { applyChanges, EMPTY_DECK, LISTS } from "../shared/syncMerge.js";
+import wordList from "../shared/wordList.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const SESSION_DAYS = 365;
@@ -194,7 +196,15 @@ function backupId(body) {
   return new ObjectId(id);
 }
 
-const unpack = async (data) => JSON.parse(await gunzipAsync(data.buffer));
+// Ready-made words are stored without their texts: see shared/readyWords.js.
+const readyWords = parseWordList(wordList);
+
+const pack = (deck) => gzipAsync(JSON.stringify({ ...deck, cards: deck.cards.map((card) => packCard(readyWords, card)) }));
+
+async function unpack(data) {
+  const deck = JSON.parse(await gunzipAsync(data.buffer));
+  return { ...deck, cards: deck.cards.map((card) => unpackCard(readyWords, card)) };
+}
 
 /** Stores an earlier copy, and drops the oldest beyond the limits. */
 async function addCopy(db, userId, copy) {
@@ -404,7 +414,7 @@ const ACTIONS = {
       const today = new Date().toISOString().slice(0, 10);
       let saved = await decks.findOne({ _id: userId });
       if (!saved) {
-        const data = await gzipAsync(JSON.stringify(await firstDeck(db, userId)));
+        const data = await pack(await firstDeck(db, userId));
         const first = { rev: 1, data, copiedOn: today, updatedAt: new Date() };
         await decks.updateOne({ _id: userId }, { $setOnInsert: first }, { upsert: true });
         saved = await decks.findOne({ _id: userId });
@@ -414,9 +424,8 @@ const ACTIONS = {
       if (!changes) return { rev: currentRev, deck: current, email, name };
 
       const next = applyChanges(current, changes);
-      const json = JSON.stringify(next);
-      if (Buffer.byteLength(json) > MAX_BODY) throw new ApiError("too_large", 413);
-      const deck = { rev: currentRev + 1, data: await gzipAsync(json), copiedOn: today, updatedAt: new Date() };
+      if (Buffer.byteLength(JSON.stringify(next)) > MAX_BODY) throw new ApiError("too_large", 413);
+      const deck = { rev: currentRev + 1, data: await pack(next), copiedOn: today, updatedAt: new Date() };
       const { matchedCount } = await decks.updateOne({ _id: userId, rev: currentRev }, { $set: deck });
       if (matchedCount === 0) continue;
       // Before the first change of a day, keep a copy of how it was.
@@ -445,7 +454,7 @@ const ACTIONS = {
       words: data.cards.length,
       device: readText(body, "device", 60),
       deviceId,
-      data: await gzipAsync(JSON.stringify(data)),
+      data: await pack(data),
     };
     const collection = db.collection("backups");
 
