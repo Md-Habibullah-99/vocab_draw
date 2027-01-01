@@ -65,7 +65,7 @@ import { EXPORT_SCOPES, buildTextExport, buildJsonExport, suggestExportFilename 
 import { parseBackupFile } from "../utils/backupImport";
 import { ALL_WORDS_CATEGORY } from "../utils/categoryTree";
 import { saveTextFile } from "../utils/native";
-import { isSpeechSupported, getVoiceLanguages, onVoicesChanged, speak } from "../utils/speech";
+import { isSpeechSupported, getVoiceLanguages, onVoicesChanged, speak, VOICE_LOADING } from "../utils/speech";
 
 const THEMES = [
   { id: "system", label: "System", Icon: SunMoon },
@@ -148,7 +148,7 @@ export default function SettingsPanel({
   };
 
   const testVoice = async () => {
-    const ok = await speak(cards[0]?.word || "Hello", settings.speechLang);
+    const ok = await speak(cards[0]?.word || "Hello", settings.speechLang, () => toast(VOICE_LOADING));
     if (!ok) toast({ message: "No voice installed for this language" });
   };
 

@@ -64,7 +64,7 @@ import {
   ALL_WORDS_CATEGORY,
   UNREAD_TAG_ID,
 } from "./utils/categoryTree";
-import { isSpeechSupported, speak } from "./utils/speech";
+import { isSpeechSupported, speak, VOICE_LOADING } from "./utils/speech";
 import { findLanguage, readReadyId } from "../shared/readyWords";
 import { loadCards, loadPosition, savePosition } from "./utils/storage";
 import { applyTheme } from "./utils/theme";
@@ -390,9 +390,10 @@ export default function App() {
     // In reverse mode the word is the answer — don't read it out early.
     if (settings.reverseFlashcardMode && !isRevealed) return;
     const ready = readReadyId(currentCard.id);
-    if (ready) speak(currentCard.word.replace(/\(.*?\)/g, "").trim(), findLanguage(ready.learn).speech);
-    else speak(currentCard.word, settings.speechLang);
-  }, [currentCard, settings.reverseFlashcardMode, settings.speechLang, isRevealed]);
+    const onLoading = () => toast(VOICE_LOADING);
+    if (ready) speak(currentCard.word.replace(/\(.*?\)/g, "").trim(), findLanguage(ready.learn).speech, onLoading);
+    else speak(currentCard.word, settings.speechLang, onLoading);
+  }, [currentCard, settings.reverseFlashcardMode, settings.speechLang, isRevealed, toast]);
 
   const getCounts = (category) => getTagCounts(cards, category, tags);
 

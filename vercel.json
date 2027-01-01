@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "functions": { "api/index.js": { "maxDuration": 30 } },
-  "rewrites": [{ "source": "/((?!api$|api/|assets/).*)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/((?!api$|api/|assets/|voices/).*)", "destination": "/index.html" }]
 }

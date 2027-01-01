@@ -97,6 +97,19 @@ version from before 3.0 back online: it can't fill in the missing texts.
 To run it all locally: `MONGODB_URI=… npm run api` in one terminal and
 `npm run dev` in another.
 
+### Natural voices
+
+`npm run build` downloads them (`scripts/get-voices.js`) into `public/voices/`,
+which isn't on GitHub; Vercel does this by itself. To have them with `npm run dev`
+too, run `npm run voices` once. They are static files: the database and the
+server functions aren't involved. The Android app leaves them out.
+
+Credits: [Piper](https://github.com/OHF-Voice/piper1-gpl) voices made from LJ Speech
+(public domain), Thorsten-Voice (CC0), SIWIS by the University of Edinburgh
+(CC BY 4.0), Nabu Casa's Turkish and Russian recordings (CC0) and the
+M-AILABS Italian recordings; packed by sherpa-onnx. They're run by onnxruntime-web (MIT) and
+[espeak-ng](https://github.com/ianmarmour/espeak-ng.js) (GPL-3.0).
+
 ## Features
 
 - **First page** — a new device starts with creating an account, signing in,
@@ -198,7 +211,9 @@ To run it all locally: `MONGODB_URI=… npm run api` in one terminal and
   opens that exact card, like a YouTube `&t=55s` link.
 - **Audio pronunciation** — turn it on in Settings and pick a voice
   language; each card gets a Listen button (Web Speech API, no network).
-  Ready-made words always use the voice of their own language.
+  Ready-made words always use the voice of their own language. Linux and
+  computers without a voice for the language get a natural one that runs in
+  the browser (`utils/naturalVoice.js`).
 - **Mobile navigation** — Study / Add words / Manage live in a bottom
   tab bar on phones and in the top bar on desktop, always in the same place.
 
@@ -223,6 +238,7 @@ src/
     categoryTree.js              Categories, tags, multi-tag toggling, category merge, derived "unread"
     detectFormat.js              Guesses the layout of pasted text
     cloudApi.js                  Calls the backend
+    speech.js, naturalVoice.js   Reads words aloud, with the device's voice or a natural one
     native.js, theme.js          Android/browser differences; light/dark theme
     storage.js                   localStorage read/write + old-data migration
   hooks/

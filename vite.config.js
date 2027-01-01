@@ -1,5 +1,18 @@
 import { defineConfig } from "vite";
+import { rmSync } from "node:fs";
 import react from "@vitejs/plugin-react";
+
+// The phone has its own good voices (see src/utils/speech.js), so the app
+// leaves out the natural ones, which are large.
+const withoutNaturalVoice = {
+  name: "without-natural-voice",
+  enforce: "pre",
+  load: (id) =>
+    id.endsWith("/src/utils/naturalVoice.js")
+      ? "export const NATURAL_LANGUAGES = []; export const stopNatural = () => {}; export const speakNaturally = async () => false;"
+      : null,
+  closeBundle: () => rmSync("dist/voices", { recursive: true, force: true }),
+};
 
 // Build targets:
 //  - Vercel: website at / and backend (api/) at /api, on the same address
@@ -12,7 +25,9 @@ import react from "@vitejs/plugin-react";
 export default defineConfig(({ mode, command }) => {
   const onVercel = !!process.env.VERCEL && mode !== "android";
   return {
-    plugins: [react()],
+    plugins: [react(), mode === "android" && withoutNaturalVoice],
+    worker: { format: "es" },
+    optimizeDeps: { exclude: ["espeak-ng", "onnxruntime-web"] },
     base: onVercel || mode === "android" ? "/" : "/vocab_draw",
     // Tells utils/cloudApi.js that /api on this same address is the backend.
     define: { __SAME_ORIGIN_API__: JSON.stringify(onVercel || command === "serve") },
