@@ -230,16 +230,16 @@ export default function App() {
   viewRef.current = { category: activeCategory, tag: activeTag };
 
   /**
-   * Marks the card "done" or "difficult" and moves on, flipped or not. The
-   * two replace each other, so the deck list's filters double as review
-   * piles. On a card that already has the mark, it takes it off and stays.
+   * Marks the card "done" or "difficult" and moves on, flipped or not. A card
+   * can have both: learned, but worth another look. On a card that already
+   * has the mark, it takes it off and stays.
    */
   const handleMark = (tagId) => {
     if (!currentCard) return;
     const card = currentCard;
     const previous = card.statuses || [];
     const isRemoving = previous.includes(tagId);
-    const replaced = ["done", "difficult", ...getExclusiveTagsFor(tagId)];
+    const replaced = getExclusiveTagsFor(tagId);
     const statuses = isRemoving
       ? previous.filter((id) => id !== tagId)
       : [...previous.filter((id) => !replaced.includes(id)), tagId];

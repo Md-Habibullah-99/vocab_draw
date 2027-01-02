@@ -121,7 +121,7 @@ M-AILABS Italian recordings; packed by sherpa-onnx. They're run by onnxruntime-w
   `shared/wordList.js`; never remove or reorder its words.
 - **Study by marking** — tap the card to flip it, then **Done** or
   **Difficult** to tag it and move on, with Undo. Pressing
-  the same one again on a marked card takes the mark off. Previous, Next and
+  the same one again on a marked card takes the mark off. A card can be both. Previous, Next and
   swiping browse without marking.
 - **Automatic format detection** — paste a list and the format is picked
   for you (`utils/detectFormat.js`), with a live preview and word count.
